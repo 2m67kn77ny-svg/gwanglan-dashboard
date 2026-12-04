@@ -319,7 +319,7 @@
     <button type="button" data-tab="chart" role="tab" aria-selected="false">📊 주간·월간</button>
   </div>
 
-  <section id="tabToday" aria-label="오늘 작업">
+  <section id="tabToday" aria-label="일일 작업">
     <div class="sum">
       <div class="num ready"><span class="k">작업 전</span><span class="v" id="nReady">0<em>건</em></span></div>
       <div class="num run"><span class="k">작업 중</span><span class="v" id="nRun">0<em>건</em></span></div>
@@ -678,7 +678,6 @@
       b.setAttribute("data-date", dt);
       b.setAttribute("aria-pressed", dt === state.date ? "true" : "false");
       b.appendChild(document.createTextNode(mmdd(dt)));
-      if (dt === DATES[0]) b.appendChild(el("span", "n", "최신"));
       out.push(b);
     });
     out.push(el("span", "sep"));
