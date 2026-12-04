@@ -90,7 +90,7 @@
   .bars{display:flex;align-items:flex-end;gap:5px;height:92px;padding:0}
   .bars + .bars{margin-top:6px;border-top:1px dashed var(--line2);padding-top:9px}
   .bcol{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;min-width:0}
-  .bcol .bar{width:100%;background:var(--acc);border-radius:3px 3px 1px 1px;min-height:2px;opacity:.9}
+  .bcol .bar{width:100%;max-width:44px;margin:0 auto;background:var(--acc);border-radius:3px 3px 1px 1px;min-height:2px;opacity:.9}
   .bcol .bl{font-size:9.5px;font-weight:700;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .bcol .bv{font-size:9px;font-weight:800;color:var(--ink2);white-space:nowrap}
   .chartlab{font-size:10.5px;font-weight:800;color:var(--sub);margin:8px 0 2px}
@@ -101,6 +101,7 @@
   th,td{padding:5px 4px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap}
   th{font-size:10.5px;font-weight:800;color:var(--sub);border-bottom:1px solid var(--line)}
   th:first-child,td:first-child{text-align:left;white-space:normal;word-break:break-all}
+  th:last-child,td:last-child{width:92px}
   td.k{font-weight:700;color:var(--ink2)}
   td.money{font-variant-numeric:tabular-nums}
   tfoot td{font-weight:800;border-top:1px solid var(--line);border-bottom:0;background:var(--card2)}
