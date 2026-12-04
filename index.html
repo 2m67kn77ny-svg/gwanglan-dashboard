@@ -231,6 +231,20 @@
   .foot{margin:16px 2px 0;font-size:11px;color:var(--sub);line-height:1.6}
   .foot a{color:var(--sub);text-decoration:underline}
 
+  /* passcode gate */
+  .gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
+  .gate-card{width:100%;max-width:320px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 20px 16px;box-shadow:var(--shadow);text-align:center}
+  .gate-card h2{margin:0 0 4px;font-size:17px;font-weight:800;letter-spacing:-.03em}
+  .gate-sub{margin:0 0 14px;font-size:12.5px;color:var(--sub);font-weight:600}
+  .gate-in{width:100%;appearance:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px;font-weight:700;letter-spacing:.35em;text-align:center;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 10px 12px 14px;outline:none;transition:border-color .13s,box-shadow .13s}
+  .gate-in:focus{border-color:var(--seobu);box-shadow:var(--ring)}
+  .gate-in.bad{border-color:var(--stop);box-shadow:0 0 0 3px var(--stop-bg)}
+  .gate-btn{width:100%;margin-top:10px;appearance:none;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:800;padding:12px;background:var(--ink);color:var(--card);-webkit-tap-highlight-color:transparent}
+  @media (prefers-color-scheme:dark){ .gate-btn{background:var(--seobu);color:#08111f} }
+  .gate-btn:active{transform:scale(.99)}
+  .gate-err{min-height:17px;margin:9px 0 0;font-size:12px;font-weight:700;color:var(--stop)}
+  .gate-foot{margin:10px 0 0;font-size:11px;color:var(--sub);font-weight:600}
+
   @media (min-width:620px){
     .wrap{max-width:900px;padding:20px 20px calc(28px + env(safe-area-inset-bottom))}
     .hd h1{font-size:22px}
@@ -244,7 +258,18 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <h2>광랜 작업현황</h2>
+    <p class="gate-sub">비밀번호를 입력하면 열립니다</p>
+    <input class="gate-in" id="gateInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="••••" aria-label="비밀번호">
+    <button class="gate-btn" id="gateBtn" type="button">열기</button>
+    <p class="gate-err" id="gateErr" role="status" aria-live="polite"></p>
+    <p class="gate-foot">IOMS 일일작업관리</p>
+  </div>
+</div>
+
+<div class="wrap" id="wrap" hidden>
   <header class="hd">
     <div>
       <h1>광랜 작업현황</h1>
@@ -1002,10 +1027,62 @@
     if (document.visibilityState === "visible") refresh(false);
   });
 
-  render();
-  refresh(false);
-  startStream();
-  setInterval(function () { refresh(false); }, POLL_MS);
+  /* ── 접속 잠금 ── */
+  var GATE_KEY = "gl_ok";
+  var PASS_HASH = "1529d75d";
+  function passHash(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619);
+    }
+    return (h >>> 0).toString(16);
+  }
+  function gateOK() { try { return localStorage.getItem(GATE_KEY) === "1"; } catch (e) { return false; } }
+  function gateHide() {
+    var g = document.getElementById("gate");
+    if (g && g.parentNode) g.parentNode.removeChild(g);
+    var w = document.getElementById("wrap");
+    if (w) w.hidden = false;
+  }
+
+  function boot() {
+    render();
+    refresh(false);
+    startStream();
+    setInterval(function () { refresh(false); }, POLL_MS);
+  }
+
+  if (gateOK()) {
+    gateHide();
+    boot();
+  } else {
+    var gi = document.getElementById("gateInput");
+    var gb = document.getElementById("gateBtn");
+    var ge = document.getElementById("gateErr");
+    var tryOpen = function () {
+      var v = String(gi.value || "").replace(/\s+/g, "");
+      if (passHash(v) === PASS_HASH) {
+        try { localStorage.setItem(GATE_KEY, "1"); } catch (e) {}
+        gi.value = "";
+        gateHide();
+        boot();
+        return;
+      }
+      ge.textContent = v ? "비밀번호가 맞지 않습니다" : "비밀번호를 입력해 주세요";
+      gi.className = "gate-in bad";
+      try { gi.focus(); } catch (e) {}
+    };
+    gb.addEventListener("click", tryOpen);
+    gi.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); tryOpen(); }
+    });
+    gi.addEventListener("input", function () {
+      gi.className = "gate-in";
+      if (ge.textContent) ge.textContent = "";
+    });
+    try { gi.focus(); } catch (e) {}
+  }
 })();
 </script>
 </body>
