@@ -55,11 +55,12 @@
   .stamp .rf{margin-left:5px;font-size:12px;color:var(--ink2)}
 
   /* 요약 배너 */
-  .banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin:0 2px 10px;box-shadow:var(--shadow)}
+  .banner{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:9px 12px;margin:0 2px 9px;box-shadow:var(--shadow)}
   .banner .k{font-size:11px;font-weight:800;color:var(--sub);letter-spacing:-.01em}
-  .banner .v{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px;font-weight:800;letter-spacing:-.04em;color:var(--acc);line-height:1.1}
+  .banner .v{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:21px;font-weight:800;letter-spacing:-.04em;color:var(--acc);line-height:1.1}
   .banner .n{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12.5px;font-weight:800;color:var(--ink2)}
-  .banner .sub{flex:1 0 100%;font-size:11px;font-weight:600;color:var(--sub);min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .banner .sub{flex:1 1 auto;min-width:0;text-align:right;font-size:11px;font-weight:600;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(max-width:619px){ .banner .sub{flex:1 0 100%;text-align:left;white-space:normal} .banner .v{font-size:19px} }
 
   .card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin:0 0 9px;box-shadow:var(--shadow)}
   .card h2{margin:0 0 8px;font-size:12.5px;font-weight:800;color:var(--ink2);letter-spacing:-.02em;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -159,10 +160,9 @@
   </header>
 
   <section class="banner" aria-label="요약">
-    <div>
-      <span class="k">총 정산금액</span>
-      <div><span class="v" id="vAmt">—</span> <span class="n" id="vCnt">—</span></div>
-    </div>
+    <span class="k">총 정산금액</span>
+    <span class="v" id="vAmt">—</span>
+    <span class="n" id="vCnt"></span>
     <p class="sub" id="vSub"></p>
   </section>
 
@@ -381,8 +381,7 @@
 
     /* 요약 배너 */
     document.getElementById("vAmt").textContent = eok(tot.amt) + "원";
-    document.getElementById("vCnt").textContent = "· " + won(tot.n) + "건";
-    document.getElementById("vSub").textContent = won(tot.amt) + "원 · " + (DATA.period || "") + " · " + branchText();
+    document.getElementById("vCnt").textContent = "· " + won(tot.n) + "건";    document.getElementById("vSub").textContent = won(tot.amt) + "원 · " + (DATA.period || "") + " · " + branchText();
 
     var sel = [];
     if (state.y !== EMPTY) sel.push(state.y + "년");
@@ -436,10 +435,10 @@
     kids(document.getElementById("tRegion"), [table(aggBy(list, "reg"), "지역")]);
 
     document.getElementById("hdSub").textContent =
-      "IOMS 하도급정산내역(운.광) · " + (DATA.period || "") + " · " + branchText();
+      "IOMS 하도급정산내역(운.광) · 매체구분 광랜";
     document.getElementById("foot").textContent =
-      "금액은 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 기준 · 매체구분=광랜 · 담당자 " +
-      (DATA.persons || []).length + "명(" + (DATA.persons || []).join("·") + ")" +
+      "금액 기준 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 · 담당자 " +
+      (DATA.persons || []).length + "명" +
       (DATA.excluded ? " · 수도권 " + DATA.excluded.n + "건(" + eok(DATA.excluded.amt) + "원) 제외" : "") +
       " · 갱신 " + (DATA.updatedAt || "—");
   }
