@@ -66,6 +66,8 @@
   button.stamp{appearance:none;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
   button.stamp:active{transform:scale(.97)}
   button.stamp:hover{border-color:var(--ink2);color:var(--ink2)}
+  button.stamp.busy .rf{display:inline-block;animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .stamp .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--run);margin-right:4px;vertical-align:1px}
   .stamp .dot.busy{background:var(--jungbu)}
   .stamp .dot.off{background:var(--stop)}
@@ -73,6 +75,7 @@
 
   /* sync note */
   .sync{margin:0 2px 8px;font-size:11.5px;color:var(--sub);font-weight:600;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+  .sync.ok{color:var(--run)}
   .sync.err{color:var(--stop)}
 
   /* chips */
@@ -152,23 +155,6 @@
   .job-p{margin:3px 0 0;font-size:12.5px;color:var(--sub);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
   .tel{color:var(--ink);font-weight:800;text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:1px}
   .tel:active{color:var(--seobu);border-color:var(--seobu)}
-
-  /* live status buttons */
-  .stb{display:flex;gap:5px;margin-top:9px}
-  .stbi{
-    flex:1 1 0;appearance:none;font-family:inherit;cursor:pointer;
-    font-size:12px;font-weight:800;line-height:1.1;
-    border:1px solid var(--line);background:var(--card2);color:var(--sub);
-    border-radius:8px;padding:8px 3px;-webkit-tap-highlight-color:transparent;
-    transition:background .13s,border-color .13s,color .13s,transform .1s;
-  }
-  .stbi:active{transform:scale(.97)}
-  .stbi[aria-pressed="true"][data-st="작업 전"]{background:var(--ready-bg);border-color:var(--ready);color:var(--ready);box-shadow:inset 0 0 0 1px var(--ready)}
-  .stbi[aria-pressed="true"][data-st="작업 중"]{background:var(--run-bg);border-color:var(--run);color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}
-  .stbi[aria-pressed="true"][data-st="작업 완료"]{background:var(--done-bg);border-color:var(--done);color:var(--done);box-shadow:inset 0 0 0 1px var(--done)}
-  .job.saving .stb{opacity:.45}
-  .job.saving .stbi{pointer-events:none}
-  .stb-live{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--sub);letter-spacing:-.01em}
 
   .job-more{margin-top:7px;border-top:1px solid var(--line2);padding-top:5px}
   .job-more>summary{list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--sub);padding:1px 0;-webkit-tap-highlight-color:transparent}
@@ -260,7 +246,7 @@
     .cbar{width:8px}
     .num .v{font-size:26px}
   }
-  @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
 </style>
 </head>
 <body>
@@ -278,7 +264,7 @@
 <div class="wrap" id="wrap" hidden>
   <nav class="topnav" aria-label="화면 전환">
     <a href="./index.html" aria-current="page">📋 작업현황</a>
-    <a href="./sales.html">💰 매출현황</a>
+    <a href="./sales.html">💰 정산현황</a>
   </nav>
 
   <header class="hd">
@@ -412,9 +398,8 @@
 
   /* ── Firebase Realtime Database 실시간 연동 ── */
   var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
-  var STS = ["작업 전", "작업 중", "작업 완료"];
   var POLL_MS = 15000;
-  var LIVE = { online: false, busy: false, saving: 0, err: "", note: "", sig: "", at: "" };
+  var LIVE = { online: false, busy: false, pending: false, err: "", note: "", sig: "", at: "", manualAt: 0 };
 
   /* 스냅샷의 권역 분류: region 코드(daegu/busan) → 팀명 → 공사명·주소 순으로 대구/부산 판별 */
   function snapRegion(j) {
@@ -540,7 +525,8 @@
   }
 
   function renderSync() {
-    elHdDot.className = "dot" + (LIVE.busy || LIVE.saving ? " busy" : LIVE.online ? "" : " off");
+    elHdDot.className = "dot" + (LIVE.busy ? " busy" : LIVE.online ? "" : " off");
+    elRefresh.className = "stamp" + (LIVE.busy ? " busy" : "");
     if (LIVE.err) {
       elSyncNote.className = "sync err";
       elSyncNote.textContent = LIVE.err;
@@ -548,7 +534,8 @@
       return;
     }
     if (!LIVE.note) { elSyncNote.hidden = true; return; }
-    elSyncNote.className = "sync";
+    var fresh = LIVE.manualAt && (new Date().getTime() - LIVE.manualAt) < 6000;
+    elSyncNote.className = "sync" + (fresh ? " ok" : "");
     elSyncNote.textContent = LIVE.note;
     elSyncNote.hidden = false;
   }
@@ -647,21 +634,6 @@
     }
     if (j.wk) who.appendChild(document.createTextNode(" · " + j.wk));
     card.appendChild(who);
-
-    /* 현장 상태 변경 (실시간 DB에 저장) */
-    if (typeof j.fi === "number") {
-      var bar = el("div", "stb");
-      STS.forEach(function (s) {
-        var b = el("button", "stbi", s);
-        b.type = "button";
-        b.setAttribute("data-idx", String(j.fi));
-        b.setAttribute("data-st", s);
-        b.setAttribute("aria-pressed", j.st === s ? "true" : "false");
-        bar.appendChild(b);
-      });
-      card.appendChild(bar);
-      card.appendChild(el("p", "stb-live", "누르면 저장 · 15초마다 자동 동기화"));
-    }
 
     var more = el("details", "job-more");
     more.appendChild(el("summary", null, "상세"));
@@ -835,7 +807,7 @@
   }
 
   function renderFoot() {
-    kids(elFoot, [document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신")]);
+    kids(elFoot, [document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신")]);
   }
 
   function render() {
@@ -870,15 +842,31 @@
     if (s.updatedAt) UPDATED = String(s.updatedAt);
     LIVE.note = s.summaryNote ? "IOMS " + String(s.summaryNote) : "";
     LIVE.at = s.updatedAt ? String(s.updatedAt) : "";
+    /* 방금 ↻ 로 확인한 안내는 잠시 그대로 둔다 */
+    if (LIVE.manualAt && (new Date().getTime() - LIVE.manualAt) < 25000) LIVE.note = manualNote();
     LIVE.sig = signature();
     rebuildDates();
     return true;
   }
 
+  function hhmm() {
+    var d = new Date();
+    return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+  }
+
+  function manualNote() {
+    return (UPDATED ? "IOMS " + UPDATED + " 최신" : "IOMS 최신") + " · 방금 확인 (" + hhmm() + ")";
+  }
+
   function refresh(manual) {
-    if (LIVE.busy) return;
+    if (LIVE.busy) {
+      /* 자동 갱신 중에 눌렀어도 반응이 보이게: 끝난 뒤 한 번 더 확인한다 */
+      if (manual) { LIVE.pending = true; LIVE.note = "새로고침 중…"; renderSync(); }
+      return;
+    }
     LIVE.busy = true;
-    if (manual) LIVE.err = "";
+    LIVE.pending = false;
+    if (manual) { LIVE.err = ""; LIVE.note = "새로고침 중…"; }
     renderSync();
     var url = RTDB + "/snapshot.json?_=" + (new Date().getTime());
     fetch(url, { cache: "no-store", mode: "cors" })
@@ -891,6 +879,11 @@
         if (!applySnapshot(s)) throw new Error("빈 스냅샷");
         LIVE.online = true;
         LIVE.err = "";
+        if (manual) {
+          LIVE.note = manualNote();
+          LIVE.manualAt = new Date().getTime();
+          setTimeout(function () { renderSync(); }, 6000);
+        }
         render();
       })
       .catch(function (e) {
@@ -898,10 +891,13 @@
         LIVE.online = false;
         LIVE.err = "실시간 연결 실패(" + (e && e.message ? e.message : e) + ") · 내장 데이터로 표시 중 · ↻ 다시 시도";
         renderSync();
+      })
+      .then(function () {
+        if (LIVE.pending) { LIVE.pending = false; refresh(true); }
       });
   }
 
-  /* ── 상태 저장 (PATCH snapshot/jobs/<idx>) ── */
+  /* ── 실시간 스트림으로 받은 상태를 카드에 반영 ── */
   function findJob(idx) {
     for (var i = 0; i < JOBS.length; i++) { if (JOBS[i].fi === idx) return JOBS[i]; }
     return null;
@@ -911,44 +907,6 @@
     var card = elJobs.querySelector('[data-fi="' + job.fi + '"]');
     if (!card) { renderJobs(); return; }
     card.parentNode.replaceChild(buildJob(job), card);
-  }
-
-  function saveStatus(idx, status) {
-    var job = findJob(idx);
-    if (!job) return;
-    var prev = job.st;
-    if (prev === status) return;
-    job.st = status;
-    paintCard(job);
-    renderSummary();
-
-    LIVE.saving++;
-    renderSync();
-    var url = RTDB + "/snapshot/jobs/" + idx + ".json";
-    fetch(url, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: status })
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function (res) {
-        LIVE.saving = Math.max(0, LIVE.saving - 1);
-        LIVE.online = true;
-        LIVE.err = "";
-        LIVE.note = "저장됨 · " + (job.t || "").slice(0, 24) + " → " + status;
-        renderSync();
-      })
-      .catch(function (e) {
-        LIVE.saving = Math.max(0, LIVE.saving - 1);
-        job.st = prev;
-        paintCard(job);
-        renderSummary();
-        LIVE.err = "저장 실패(" + (e && e.message ? e.message : e) + ") · 상태를 되돌렸습니다";
-        renderSync();
-      });
   }
 
   /* ── 실시간 스트림(가능하면 즉시 반영, 실패하면 15초 폴링) ── */
@@ -1021,15 +979,6 @@
     state.range = b.getAttribute("data-range");
     sessionSet("rg2", state.range);
     renderChart();
-  });
-
-  elJobs.addEventListener("click", function (e) {
-    var t = e.target;
-    var b = t && t.closest ? t.closest("[data-idx][data-st]") : null;
-    if (!b) return;
-    var idx = parseInt(b.getAttribute("data-idx"), 10);
-    if (isNaN(idx)) return;
-    saveStatus(idx, b.getAttribute("data-st"));
   });
 
   elRefresh.addEventListener("click", function () { refresh(true); });
