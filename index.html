@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="광랜 작업현황 실시간 대시보드 (서부·중부·대구·부산)">
+<title>광랜 작업현황</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{
+    --bg:#f2f4f8; --card:#ffffff; --card2:#f6f8fb;
+    --ink:#111827; --ink2:#374151; --sub:#6b7280;
+    --line:#e5e9f0; --line2:#eef1f6;
+    --seobu:#2563eb; --jungbu:#d97706; --daegu:#0d9488; --busan:#db2777;
+    --run:#0f7b45; --run-bg:#e6f6ec;
+    --ready:#4b5563; --ready-bg:#eef1f5;
+    --done:#2563eb; --done-bg:#e8efff;
+    --stop:#b42318; --stop-bg:#fdecea;
+    --cancel:#6b7280; --cancel-bg:#f1f3f7;
+    --c1:#b42318; --c1-bg:#fdecea;
+    --c2:#b45309; --c2-bg:#fdf1e0;
+    --c3:#1d4ed8; --c3-bg:#e8efff;
+    --hi:#ffffff; --hi-bg:#b42318;
+    --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px -18px rgba(16,24,40,.5);
+    --ring:0 0 0 3px rgba(37,99,235,.25);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0a0e14; --card:#141b25; --card2:#0f151d;
+      --ink:#e8eef6; --ink2:#c2cddb; --sub:#8b98a9;
+      --line:#233040; --line2:#1b2531;
+      --seobu:#82a6ff; --jungbu:#fbbf24; --daegu:#2dd4bf; --busan:#f9a8d4;
+      --run:#6ee7a0; --run-bg:#0d2a1b;
+      --ready:#c2ccda; --ready-bg:#1a2331;
+      --done:#8fb0ff; --done-bg:#152340;
+      --stop:#ff9d95; --stop-bg:#331312;
+      --cancel:#94a3b8; --cancel-bg:#1a2331;
+      --c1:#ff9d95; --c1-bg:#331312;
+      --c2:#fbbf24; --c2-bg:#2a1f0b;
+      --c3:#8fb0ff; --c3-bg:#152340;
+      --hi:#2a0806; --hi-bg:#ff8b82;
+      --shadow:0 1px 2px rgba(0,0,0,.5),0 10px 26px -18px rgba(0,0,0,.9);
+      --ring:0 0 0 3px rgba(130,166,255,.35);
+    }
+  }
+  html{-webkit-text-size-adjust:100%}
+  html,body{margin:0;padding:0}
+  [hidden]{display:none!important}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+    font-size:15px; line-height:1.45; letter-spacing:-.01em;
+    -webkit-font-smoothing:antialiased;
+  }
+  .mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+
+  /* header */
+  .hd{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:2px 2px 10px}
+  .hd h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.03em}
+  .hd-sub{margin:3px 0 0;font-size:12.5px;color:var(--sub);font-weight:600}
+  .hd-sub b{color:var(--ink2);font-weight:700}
+  .stamp{flex:0 0 auto;font-size:11px;font-weight:700;color:var(--sub);text-align:right;line-height:1.35;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 9px;box-shadow:var(--shadow);white-space:nowrap}
+  button.stamp{appearance:none;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
+  button.stamp:active{transform:scale(.97)}
+  button.stamp:hover{border-color:var(--ink2);color:var(--ink2)}
+  .stamp .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--run);margin-right:4px;vertical-align:1px}
+  .stamp .dot.busy{background:var(--jungbu)}
+  .stamp .dot.off{background:var(--stop)}
+  .stamp .rf{margin-left:5px;font-size:12px;color:var(--ink2)}
+
+  /* sync note */
+  .sync{margin:0 2px 8px;font-size:11.5px;color:var(--sub);font-weight:600;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+  .sync.err{color:var(--stop)}
+
+  /* chips */
+  .chips{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 8px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;appearance:none;cursor:pointer;font-family:inherit;
+    background:var(--card);color:var(--ink2);border:1px solid var(--line);
+    border-radius:10px;padding:7px 11px;font-size:13px;font-weight:700;line-height:1.2;
+    display:inline-flex;align-items:center;gap:5px;-webkit-tap-highlight-color:transparent;
+    transition:background .13s,border-color .13s,color .13s,transform .1s;
+  }
+  .chip:active{transform:scale(.97)}
+  .chip .n{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--sub);font-weight:700}
+  .chip[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+  .chip[aria-pressed="true"] .n{color:var(--card);opacity:.75}
+  @media (prefers-color-scheme:dark){
+    .chip[aria-pressed="true"]{background:var(--seobu);border-color:var(--seobu);color:#08111f}
+    .chip[aria-pressed="true"] .n{color:#08111f;opacity:.8}
+  }
+  .chips.date{padding-bottom:6px}
+  .chip.small{padding:6px 9px;font-size:12px;border-radius:9px}
+  .sep{flex:0 0 auto;width:1px;background:var(--line);margin:3px 3px}
+
+  /* tabs */
+  .tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 2px 12px;box-shadow:var(--shadow)}
+  .tabs button{
+    flex:1 1 0;appearance:none;border:0;background:transparent;color:var(--sub);
+    font-family:inherit;font-size:12.5px;font-weight:800;padding:9px 4px;border-radius:9px;
+    cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap;
+  }
+  .tabs button[aria-selected="true"]{background:var(--card2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+  @media (prefers-color-scheme:dark){ .tabs button[aria-selected="true"]{background:var(--line2);color:var(--ink)} }
+
+  /* summary numbers */
+  .sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
+  .num{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px 10px 9px;box-shadow:var(--shadow)}
+  .num .k{display:block;font-size:11.5px;font-weight:700;color:var(--sub);margin-bottom:1px}
+  .num .v{font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:700;line-height:1.1;letter-spacing:-.05em}
+  .num .v em{font-style:normal;font-size:11px;font-weight:700;color:var(--sub);margin-left:1px;letter-spacing:0}
+  .num.ready .v{color:var(--ready)}
+  .num.run .v{color:var(--run)}
+  .num.done .v{color:var(--done)}
+
+  /* job cards */
+  .jobs{display:grid;grid-template-columns:1fr;gap:8px}
+  .job{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:11px 12px 10px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+  }
+  .job::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--line)}
+  .job.s-run::before{background:var(--run)}
+  .job.s-ready::before{background:var(--ready)}
+  .job.s-done::before{background:var(--done)}
+  .job.s-stop::before{background:var(--stop)}
+  .job.s-cancel::before{background:var(--cancel)}
+  .job-top{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+  .bg{display:inline-flex;align-items:center;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
+  .bg.st-run{color:var(--run);background:var(--run-bg)}
+  .bg.st-ready{color:var(--ready);background:var(--ready-bg)}
+  .bg.st-done{color:var(--done);background:var(--done-bg)}
+  .bg.st-stop{color:#fff;background:#d92d20}
+  .bg.st-cancel{color:var(--cancel);background:var(--cancel-bg)}
+  @media (prefers-color-scheme:dark){ .bg.st-stop{color:#2a0806;background:#ff8b82} }
+  .bg.v{color:var(--ink2);background:var(--card2);border:1px solid var(--line)}
+  .bg.rk-c1{color:var(--c1);background:var(--c1-bg)}
+  .bg.rk-c2{color:var(--c2);background:var(--c2-bg)}
+  .bg.rk-c3{color:var(--c3);background:var(--c3-bg)}
+  .bg.rk-hi{color:var(--hi);background:var(--hi-bg)}
+  .bg.rg{color:var(--sub);background:transparent;border:1px solid var(--line);font-weight:700}
+  .job-t{margin:0;font-size:14.5px;font-weight:750;line-height:1.35;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere}
+  .job.s-stop .job-t{color:var(--stop)}
+  .job.s-cancel .job-t{color:var(--sub)}
+  .job-w{margin:2px 0 0;font-size:12.5px;color:var(--ink2);line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+  .job-m{margin:6px 0 0;font-size:12.5px;color:var(--sub);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
+  .job-m .t{font-family:'JetBrains Mono',monospace;color:var(--ink2);font-weight:700}
+  .job-p{margin:3px 0 0;font-size:12.5px;color:var(--sub);font-weight:600;word-break:keep-all;overflow-wrap:anywhere}
+  .tel{color:var(--ink);font-weight:800;text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:1px}
+  .tel:active{color:var(--seobu);border-color:var(--seobu)}
+
+  /* live status buttons */
+  .stb{display:flex;gap:5px;margin-top:9px}
+  .stbi{
+    flex:1 1 0;appearance:none;font-family:inherit;cursor:pointer;
+    font-size:12px;font-weight:800;line-height:1.1;
+    border:1px solid var(--line);background:var(--card2);color:var(--sub);
+    border-radius:8px;padding:8px 3px;-webkit-tap-highlight-color:transparent;
+    transition:background .13s,border-color .13s,color .13s,transform .1s;
+  }
+  .stbi:active{transform:scale(.97)}
+  .stbi[aria-pressed="true"][data-st="작업 전"]{background:var(--ready-bg);border-color:var(--ready);color:var(--ready);box-shadow:inset 0 0 0 1px var(--ready)}
+  .stbi[aria-pressed="true"][data-st="작업 중"]{background:var(--run-bg);border-color:var(--run);color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}
+  .stbi[aria-pressed="true"][data-st="작업 완료"]{background:var(--done-bg);border-color:var(--done);color:var(--done);box-shadow:inset 0 0 0 1px var(--done)}
+  .job.saving .stb{opacity:.45}
+  .job.saving .stbi{pointer-events:none}
+  .stb-live{margin-top:5px;font-size:10.5px;font-weight:700;color:var(--sub);letter-spacing:-.01em}
+
+  .job-more{margin-top:7px;border-top:1px solid var(--line2);padding-top:5px}
+  .job-more>summary{list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--sub);padding:1px 0;-webkit-tap-highlight-color:transparent}
+  .job-more>summary::-webkit-details-marker{display:none}
+  .job-more>summary::after{content:" ▾";font-size:10px}
+  .job-more[open]>summary::after{content:" ▴"}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:5px 0 0;font-size:12px}
+  .kv dt{color:var(--sub);font-weight:700;white-space:nowrap}
+  .kv dd{margin:0;color:var(--ink2);font-weight:500;word-break:keep-all;overflow-wrap:anywhere}
+
+  .empty{margin:14px 0 0;padding:22px 16px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:14px;color:var(--sub);font-size:13px;font-weight:600;line-height:1.6}
+  .empty b{display:block;color:var(--ink2);margin-bottom:3px}
+
+  /* risk tab */
+  .rsum{margin:0 2px 10px;font-size:12.5px;color:var(--sub);font-weight:700}
+  .rsum b{color:var(--ink);font-family:'JetBrains Mono',monospace}
+  .rgrp{margin-bottom:14px}
+  .rgrp>h2{display:flex;align-items:center;gap:7px;margin:0 2px 7px;font-size:13px;font-weight:800;letter-spacing:-.01em}
+  .rgrp>h2 .cnt{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--sub)}
+  .rlist{display:grid;grid-template-columns:1fr;gap:6px}
+  .rrow{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px 11px;box-shadow:var(--shadow)}
+  .rrow .rt{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:3px}
+  .rrow .rtitle{margin:0;font-size:13px;font-weight:700;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+  .rrow .rmeta{margin:3px 0 0;font-size:11.5px;color:var(--sub);font-weight:600}
+
+  /* chart */
+  .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:2px;margin:0 0 8px}
+  .seg button{appearance:none;border:0;background:transparent;color:var(--sub);font-family:inherit;font-size:12px;font-weight:800;padding:6px 12px;border-radius:7px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .seg button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+  @media (prefers-color-scheme:dark){ .seg button[aria-pressed="true"]{background:var(--seobu);color:#08111f} }
+  .chart-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px;box-shadow:var(--shadow)}
+  .chart-cap{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--sub);font-weight:700;margin-bottom:10px}
+  .chart-cap .mx{font-family:'JetBrains Mono',monospace}
+  .chart-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .chart-scroll::-webkit-scrollbar{display:none}
+  .chart{display:flex;align-items:flex-end;gap:2px;height:148px;border-bottom:1px solid var(--line2)}
+  .cgroup{flex:1 1 0;min-width:26px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+  .cbars{flex:1 1 auto;display:flex;align-items:flex-end;justify-content:center;gap:2px;width:100%;min-height:0}
+  .cbar{width:6px;border-radius:3px 3px 1px 1px;min-height:0;transition:height .2s ease}
+  .cbar.zero{height:2px!important;opacity:.22}
+  .cbar.s{background:var(--seobu)}
+  .cbar.j{background:var(--jungbu)}
+  .cbar.dg{background:var(--daegu)}
+  .cbar.bs{background:var(--busan)}
+  .cx{font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--sub);font-weight:600;white-space:nowrap;line-height:1.1}
+  .cgroup.cur .cx{color:var(--ink);font-weight:800}
+  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:9px;font-size:11.5px;color:var(--sub);font-weight:700}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  .legend i.s{background:var(--seobu)} .legend i.j{background:var(--jungbu)} .legend i.dg{background:var(--daegu)} .legend i.bs{background:var(--busan)}
+  .legend .tot{margin-left:4px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink2)}
+  .tbl{margin-top:8px;border-top:1px solid var(--line2);padding-top:6px}
+  .tbl>summary{list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--sub);-webkit-tap-highlight-color:transparent}
+  .tbl>summary::-webkit-details-marker{display:none}
+  .tbl table{width:100%;border-collapse:collapse;margin-top:5px;font-size:11.5px}
+  .tbl th,.tbl td{padding:4px 5px;border-bottom:1px solid var(--line2);text-align:right;font-variant-numeric:tabular-nums}
+  .tbl th:first-child,.tbl td:first-child{text-align:left;font-weight:700;color:var(--ink2)}
+  .tbl th{color:var(--sub);font-size:10.5px;font-weight:700}
+  .tbl td{font-family:'JetBrains Mono',monospace;color:var(--ink2)}
+
+  .foot{margin:16px 2px 0;font-size:11px;color:var(--sub);line-height:1.6}
+  .foot a{color:var(--sub);text-decoration:underline}
+
+  @media (min-width:620px){
+    .wrap{max-width:900px;padding:20px 20px calc(28px + env(safe-area-inset-bottom))}
+    .hd h1{font-size:22px}
+    .jobs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .rlist{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .chart{height:180px}
+    .cbar{width:8px}
+    .num .v{font-size:26px}
+  }
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hd">
+    <div>
+      <h1>광랜 작업현황</h1>
+      <p class="hd-sub"><b id="hdDate">—</b> · <span id="hdScope">전체 권역</span></p>
+    </div>
+    <button class="stamp" type="button" id="refreshBtn" title="지금 새로고침 (15초마다 자동 갱신)"><span class="dot" id="hdDot"></span><span id="hdStamp">IOMS</span><span class="rf">↻</span></button>
+  </header>
+
+  <p class="sync" id="syncNote" hidden></p>
+
+  <nav class="chips" id="regionChips" aria-label="권역"></nav>
+
+  <div class="tabs" id="tabs" role="tablist">
+    <button type="button" data-tab="today" role="tab" aria-selected="true">📋 오늘 작업</button>
+    <button type="button" data-tab="risk" role="tab" aria-selected="false">⚠️ 위험작업</button>
+    <button type="button" data-tab="chart" role="tab" aria-selected="false">📊 주간·월간</button>
+  </div>
+
+  <section id="tabToday" aria-label="오늘 작업">
+    <div class="sum">
+      <div class="num ready"><span class="k">작업 전</span><span class="v" id="nReady">0<em>건</em></span></div>
+      <div class="num run"><span class="k">작업 중</span><span class="v" id="nRun">0<em>건</em></span></div>
+      <div class="num done"><span class="k">완료·중지</span><span class="v" id="nDone">0<em>건</em></span></div>
+    </div>
+    <nav class="chips date" id="filterChips" aria-label="날짜·협력사"></nav>
+    <div class="jobs" id="jobList"></div>
+    <p class="empty" id="todayEmpty" hidden></p>
+  </section>
+
+  <section id="tabRisk" hidden aria-label="위험작업">
+    <p class="rsum" id="riskSum"></p>
+    <div id="riskList"></div>
+    <p class="empty" id="riskEmpty" hidden></p>
+  </section>
+
+  <section id="tabChart" hidden aria-label="주간·월간 그래프">
+    <div class="seg" id="rangeSeg" role="group" aria-label="기간">
+      <button type="button" data-range="week" aria-pressed="true">주간</button>
+      <button type="button" data-range="month" aria-pressed="false">월간</button>
+    </div>
+    <div class="chart-card">
+      <div class="chart-cap"><span id="chartCap">—</span><span class="mx" id="chartMax">—</span></div>
+      <div class="chart-scroll"><div class="chart" id="chart"></div></div>
+      <div class="legend" id="legend"></div>
+      <details class="tbl">
+        <summary>수치로 보기</summary>
+        <div id="chartTable"></div>
+      </details>
+    </div>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ── IOMS 실조회 데이터 (2026-12-04 18:50, 광랜 구축·운용) ── */
+  var UPDATED = "12/04 18:50";
+  var JOBS = [
+    /* 서부 */
+    { d:"2026-12-04", r:"서부", v:"하나넷", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 광주동구_광랜(미진입)_금남로로머스파크_부대시설공사_하나넷", w:"구내-케이블포설 · UTP 케이블 포설 및 성단", tm:"09:00~16:30", loc:"광주동구 금남로4가 81-2", team:"서부구축팀", ld:"박진영", ph:"010-6384-1020", wk:"안형은, 강종남", ptw:"176581", ap:"260280", le:"c등급", rm:"", seq:"368701" },
+    { d:"2026-12-04", r:"서부", v:"하나넷", st:"작업 중지", rk:"C2", biz:"광랜 운용", t:"26년 광주동구 12월 1주차 소규모공사_하나넷", w:"기타 · 두암그린파크 103동 타이증설", tm:"09:00~16:30", loc:"광주동구 밤실로 150(산수동 689)", team:"전남운용팀", ld:"박진영", ph:"010-6384-1020", wk:"안형은, 강종남", ptw:"176574", ap:"260269", le:"c등급", rm:"", seq:"368883" },
+    { d:"2026-12-03", r:"서부", v:"하나넷", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 광주동구_광랜(미진입)_금남로로머스파크_부대시설공사_하나넷", w:"구내-케이블포설 · 랙 설치 및 UTP 포설", tm:"09:00~16:30", loc:"광주동구 금남로4가 81-2", team:"서부구축팀", ld:"박진영", ph:"010-6384-1020", wk:"안형은, 강종남", ptw:"176581", ap:"260280", le:"c등급", rm:"", seq:"365840" },
+    { d:"2026-12-03", r:"서부", v:"명인", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 광주서구_광랜(신축)_화정광주센터니얼아이파크1단지_부대설공사", w:"구내-케이블포설 · 물량 50", tm:"09:00~18:00", loc:"광주광역시 서구 화정동 23-27", team:"서부구축팀", ld:"김기찬", ph:"010-9601-1646", wk:"이명재", ptw:"176522", ap:"260194", le:"C등급", rm:"", seq:"366256" },
+    { d:"2026-12-02", r:"서부", v:"명인", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 광주서구_광랜(신축)_화정광주센터니얼아이파크1단지_부대설공사", w:"구내-케이블포설 · 물량 60", tm:"09:00~18:00", loc:"광주광역시 서구 화정동 23-27", team:"서부구축팀", ld:"김기찬", ph:"010-9601-1646", wk:"이명재, 황용운", ptw:"176522", ap:"260194", le:"C등급", rm:"", seq:"361479" },
+    { d:"2026-12-02", r:"서부", v:"하나넷", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 전남목포_광랜(미진입)_상동뉴성광오피스텔_부대시설공사_하나넷", w:"구내-케이블포설 · 미진입단지 광랜구축", tm:"09:00~16:30", loc:"전남 목포시 평화로14번길9(상동 1117-4)", team:"서부구축팀", ld:"박진영", ph:"010-6384-1020", wk:"안형은, 강종남", ptw:"176583", ap:"260282", le:"C등급", rm:"", seq:"361264" },
+    { d:"2026-12-02", r:"서부", v:"하나넷", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년 전남 광양 12월 1주차 소규모공사_하나넷", w:"구내-케이블포설 · 제로포트 함체 증설·성단", tm:"09:00~16:30", loc:"전남 광양시 황금1로 66(황금동 산 63-4)", team:"전남운용팀", ld:"양회현", ph:"010-4561-5398", wk:"이만주, 김선득", ptw:"176574", ap:"260269", le:"C등급", rm:"", seq:"361269" },
+    { d:"2026-12-01", r:"서부", v:"명인", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년 광주서구_광랜(신축)_화정광주센터니얼아이파크1단지_부대설공사", w:"구내-케이블포설 · 물량 80", tm:"09:00~18:00", loc:"광주광역시 서구 화정동 23-27", team:"서부구축팀", ld:"김기찬", ph:"010-9601-1646", wk:"이명재, 황용운", ptw:"176522", ap:"260194", le:"C등급", rm:"", seq:"360353" },
+    { d:"2026-12-01", r:"서부", v:"하나넷", st:"작업 취소", rk:"C2", biz:"광랜 운용", t:"26년 전남순천 12월 1주차 소규모공사_하나넷", w:"구내-케이블포설 · 타이증설", tm:"09:00~16:30", loc:"전남순천 해룡면 신대로 66(신대리 2039)", team:"전남운용팀", ld:"양회현", ph:"010-4561-5398", wk:"이만주, 김선득", ptw:"176574", ap:"260269", le:"c등급", rm:"", seq:"358850" },
+    { d:"2026-12-01", r:"서부", v:"하나넷", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년 전남진도_광랜(미진입)_대일아파트_부대시설공사_하나넷", w:"구내-케이블포설 · MDU 포설·광접속", tm:"09:00~16:30", loc:"전남진도 진도읍 교동리 570-1", team:"전남운용팀", ld:"박진영", ph:"010-6384-1020", wk:"안형은, 강종남", ptw:"176582", ap:"260281", le:"c등급", rm:"", seq:"358847" },
+
+    /* 중부 */
+    { d:"2026-12-04", r:"중부", v:"투위즈넷", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년 충북충주 광랜(FTTH) 운용성 유원하나1차 부대시설공사", w:"구내-광케이블 성단접속", tm:"09:00~17:00", loc:"충주시 연수동 418", team:"충강운용팀", ld:"박정순", ph:"010-4655-7238", wk:"유장관, 최재하", ptw:"177122", ap:"261310", le:"C등급", rm:"", seq:"369544" },
+    { d:"2026-12-03", r:"중부", v:"아이티밸리", st:"작업 완료", rk:"C3", biz:"광랜 구축", t:"26년 대전중구 광랜(E) 부대 힐스테이트선화더와이즈아파트 부대시설공사_아이티", w:"구내-케이블포설 · UTP 포설", tm:"09:00~18:00", loc:"대전시 중구 선화동 85-1", team:"중부구축팀", ld:"이성호", ph:"010-3163-6994", wk:"김병훈", ptw:"176831", ap:"260872", le:"C등급", rm:"", seq:"367942" },
+    { d:"2026-12-03", r:"중부", v:"투위즈넷", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년 충북충주 광랜(FTTH) 운용성 유원하나1차외1국소 부대시설공사", w:"구내-광케이블 성단접속", tm:"09:00~17:00", loc:"충주시 연수동 418", team:"충강운용팀", ld:"박정순", ph:"010-4655-7238", wk:"", ptw:"176982", ap:"261110", le:"C등급", rm:"", seq:"366267" },
+    { d:"2026-12-02", r:"중부", v:"아이티밸리", st:"작업 완료", rk:"C3", biz:"광랜 구축", t:"26년 대전중구 광랜(E) 부대 힐스테이트선화더와이즈아파트 부대시설공사_아이티", w:"구내-케이블포설 · UTP 포설", tm:"09:00~17:00", loc:"대전시 중구 선화동 85-1", team:"중부구축팀", ld:"이성호", ph:"010-3163-6994", wk:"원태연, 김병훈", ptw:"176831", ap:"260872", le:"C등급", rm:"", seq:"360657" },
+    { d:"2026-12-02", r:"중부", v:"아이티지", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년 강원강릉 교동 오뚜기아파트 광단국환경개선", w:"구내-케이블포설", tm:"12:00~17:00", loc:"강릉시 율곡로2874번길 5", team:"충강운용팀", ld:"최청빈", ph:"010-5892-1315", wk:"이상옥, 최청빈", ptw:"176848", ap:"260898", le:"c등급", rm:"", seq:"361266" },
+
+    /* 대구 (대구·경북) */
+    { d:"2026-12-04", r:"대구", v:"이엔티원우", st:"작업 전", rk:"C2", biz:"광랜 운용", t:"26년_대구경북_광랜(홈개선공사)_화원삼주타운_부대시설공사_이엔티원우", w:"기타 · 차단기교체", tm:"09:00~17:00", loc:"대구 달성군 화원읍 성산리 55-0", team:"대구운용팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176596", ap:"260305", le:"C등급", rm:"", seq:"369723" },
+    { d:"2026-12-04", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년_대구북구_광랜E(신축)_두산위브제니스센트럴시티_부대시설공사_이엔티원우", w:"구내-UTP케이블 성단", tm:"09:00~17:00", loc:"대구시 북구 학정동 732-1", team:"대구구축팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호, 성동진", ptw:"177125", ap:"261317", le:"C등급", rm:"", seq:"369720" },
+    { d:"2026-12-03", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_대구달서_광랜(타이증설)_칠곡미래타운_부대시설공사_이엔티원우", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 북구 팔거천동로52", team:"대구운용팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176595", ap:"260304", le:"C등급", rm:"", seq:"367941" },
+    { d:"2026-12-03", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_대구달서_광랜(타이증설)_상인장미4단지_부대시설공사_이엔티원우", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 달서구 상화로 380", team:"대구운용팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176595", ap:"260304", le:"C등급", rm:"", seq:"367940" },
+    { d:"2026-12-03", r:"대구", v:"서경네트웍스", st:"작업 취소", rk:"C2", biz:"광랜 운용", t:"26년_대구동구_광랜(타이증설)_신암진로이스트타운 202동 3-4라인 2층_부대시설공사_서경네트웍스", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 동구 신암동 373-1", team:"대구운용팀", ld:"김성중", ph:"010-9711-1994", wk:"김남재", ptw:"176496", ap:"260169", le:"C등급", rm:"", seq:"365820" },
+    { d:"2026-12-03", r:"대구", v:"서경네트웍스", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년_경북경주_광랜FTTH(신축)_경주내남고령자복지주택_부대시설공사_서경네트웍스", w:"기타 · RN취부 및 OJC 작업", tm:"09:00~17:00", loc:"경북 경주시 내남면 이조리 148-1", team:"대구구축팀", ld:"김성중", ph:"010-9711-1994", wk:"김남재", ptw:"176851", ap:"261046", le:"C등급", rm:"", seq:"364651" },
+    { d:"2026-12-03", r:"대구", v:"서경네트웍스", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_경북경주_광랜(타이증설)_황성삼익세라믹 101동 1-2라인 지하-12층_부대시설공사_서경네트웍스", w:"구내-케이블포설", tm:"09:00~17:00", loc:"경북 경주시 황성동 643-6", team:"대구운용팀", ld:"김성중", ph:"010-9711-1994", wk:"김남재", ptw:"176496", ap:"260169", le:"C등급", rm:"", seq:"361272" },
+    { d:"2026-12-02", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_대구달서_광랜(타이증설)_청구그린맨션2차_부대시설공사_이엔티원우", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 달서구 본동 247번지", team:"대구운용팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176595", ap:"260304", le:"C등급", rm:"", seq:"361274" },
+    { d:"2026-12-02", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_대구달서_광랜(타이증설)_이곡성서주공4단지_부대시설공사_이엔티원우", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 달서구 성서동로 355-27", team:"대구운용팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176595", ap:"260304", le:"C등급", rm:"", seq:"361271" },
+    { d:"2026-12-02", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_대구북구_광랜(타이증설)_힐스테이트대구역오폐라_부대시설공사_이엔티원우", w:"구내-케이블포설", tm:"09:00~17:00", loc:"대구 북구 칠성남로30", team:"대구구축팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호", ptw:"176595", ap:"260304", le:"C등급", rm:"", seq:"361268" },
+    { d:"2026-12-01", r:"대구", v:"이엔티원우", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년_대구북구_광랜E(신축)_두산위브제니스센트럴시티_부대시설공사_이엔티원우", w:"구내-UTP케이블 성단", tm:"09:00~17:00", loc:"대구시 북구 학정동 732-1", team:"대구구축팀", ld:"이상신", ph:"010-9474-3505", wk:"박병호, 성동진", ptw:"176594", ap:"260300", le:"C등급", rm:"", seq:"359022" },
+
+    /* 부산 (부산·경남) */
+    { d:"2026-12-04", r:"부산", v:"에스에이치텔레콤", st:"작업 완료", rk:"C3", biz:"광랜 구축", t:"26년 부산기장_일광노르웨이숲오션포레_신축광랜공사", w:"구내-케이블포설", tm:"09:00~18:00", loc:"부산 기장군 일광읍 이천리 720-2", team:"부산구축팀", ld:"김동준", ph:"010-6278-4909", wk:"김진복", ptw:"176974", ap:"261099", le:"", rm:"", seq:"370544" },
+    { d:"2026-12-04", r:"부산", v:"서전텔콤", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_서전_부산사상_모라우성2차 계량기 이설_운용_광랜부대공사", w:"기타 · 계량기 이설", tm:"13:00~17:00", loc:"부산시 사상구 모라동 313", team:"부산운용팀", ld:"강석수", ph:"010-2774-5767", wk:"강석수, 최경호", ptw:"176983", ap:"261111", le:"C등급", rm:"", seq:"370542" },
+    { d:"2026-12-03", r:"부산", v:"서전텔콤", st:"작업 취소", rk:"C2", biz:"광랜 운용", t:"26년_서전_부산사상_모라우성2차 계량기 이설_운용_광랜부대공사", w:"기타 · 계량기 이설", tm:"13:00~17:00", loc:"부산시 사상구 모라동 313", team:"부산운용팀", ld:"강석수", ph:"010-2774-5767", wk:"강석수, 최경호", ptw:"176983", ap:"261111", le:"C등급", rm:"", seq:"367946" },
+    { d:"2026-12-03", r:"부산", v:"에스에이치텔레콤", st:"작업 완료", rk:"C3", biz:"광랜 구축", t:"26년 부산기장_일광노르웨이숲오션포레_신축광랜공사", w:"구내-케이블포설", tm:"09:00~18:00", loc:"부산 기장군 일광읍 이천리 720-2", team:"부산구축팀", ld:"김동준", ph:"010-6278-4909", wk:"김진복", ptw:"176974", ap:"261099", le:"", rm:"", seq:"366252" },
+    { d:"2026-12-02", r:"부산", v:"서전텔콤", st:"작업 완료", rk:"C2", biz:"광랜 구축", t:"26년_서전_부산금정_더샵금정위버시티_신축_광랜부대공사", w:"구내-케이블포설", tm:"09:00~17:00", loc:"부산시 금정구 부곡동 200-1", team:"부산구축팀", ld:"강석수", ph:"010-2774-5767", wk:"강석수, 최경호", ptw:"176792", ap:"260770", le:"C등급", rm:"", seq:"361866" },
+    { d:"2026-12-01", r:"부산", v:"서전텔콤", st:"작업 완료", rk:"C2", biz:"광랜 운용", t:"26년_서전_부산부산진_개금LG1차,2차 MDF실 UTP포설_운용_광랜부대공사", w:"구내-케이블포설", tm:"09:00~17:00", loc:"부산시 부산진구 개금동 455-0", team:"부산운용팀", ld:"강석수", ph:"010-2774-5767", wk:"강석수, 최경호", ptw:"176791", ap:"260769", le:"C등급", rm:"", seq:"360417" }
+  ];
+
+  /* ── 주·월 집계 (IOMS 2026-01-01~12-04, 광랜 구축+운용) ── */
+  var SERIES = {
+    week: {
+      cap: "최근 12주 (월~일)",
+      labels: ["09/14","09/21","09/28","10/05","10/12","10/19","10/26","11/02","11/09","11/16","11/23","11/30"],
+      s:  [26,8,14,8,21,13,16,17,9,7,8,16],
+      j:  [7,4,8,4,12,8,6,9,7,11,7,7],
+      dg: [23,8,15,11,17,11,4,12,6,16,17,16],
+      bs: [17,5,12,6,15,15,10,6,8,11,8,8],
+      cur: 11
+    },
+    month: {
+      cap: "2026년 월별 · 12월은 12/04까지",
+      labels: ["1월","2월","3월","4월","5월","6월","7월","8월","9월","10월","11월","12월"],
+      s:  [46,57,75,57,47,50,77,53,78,61,47,10],
+      j:  [17,26,28,24,27,47,47,44,30,34,36,5],
+      dg: [76,54,68,65,51,44,55,60,67,48,56,11],
+      bs: [45,32,36,42,33,49,54,47,55,50,35,6],
+      cur: 11
+    }
+  };
+
+  var REGIONS = ["전체","서부","중부","대구","부산"];
+  var REGION_CHIP = { "전체":"전체", "서부":"서부", "중부":"중부", "대구":"대구", "부산":"부산" };
+  var REGION_LABEL = { "전체":"전체", "서부":"서부", "중부":"중부", "대구":"대구·경북", "부산":"부산·경남" };
+  var WEEKDAY = ["일","월","화","수","목","금","토"];
+
+  /* ── Firebase Realtime Database 실시간 연동 ── */
+  var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
+  var STS = ["작업 전", "작업 중", "작업 완료"];
+  var POLL_MS = 15000;
+  var LIVE = { online: false, busy: false, saving: 0, err: "", note: "", sig: "", at: "" };
+
+  /* 스냅샷의 권역 분류: region 코드(daegu/busan) → 팀명 → 공사명·주소 순으로 대구/부산 판별 */
+  function snapRegion(j) {
+    var r = String((j && j.region) || "").replace(/^\s+|\s+$/g, "");
+    var rc = r.toLowerCase();
+    if (rc === "daegu" || rc === "dg") return "대구";
+    if (rc === "busan" || rc === "bs" || rc === "busan-gyeongnam") return "부산";
+    if (r === "대구" || r === "부산" || r === "서부" || r === "중부") return r;
+    var team = String((j && j.team) || "");
+    if (team.indexOf("대구") >= 0) return "대구";
+    if (team.indexOf("부산") >= 0) return "부산";
+    var txt = String((j && j.title) || "") + " " + String((j && j.location) || "");
+    if (txt.indexOf("대구") >= 0 || txt.indexOf("경북") >= 0) return "대구";
+    if (txt.indexOf("부산") >= 0 || txt.indexOf("경남") >= 0 || txt.indexOf("울산") >= 0) return "부산";
+    return r || "서부";
+  }
+
+  function fromSnap(s, i) {
+    var j = (s.jobs && s.jobs[i]) || {};
+    return {
+      d: String(s.date), r: snapRegion(j), v: j.vendor || "—",
+      st: j.status || "작업 전", rk: j.risk || "", biz: j.biz || "",
+      t: j.title || "", w: j.work || "", tm: j.time || "", loc: j.location || "",
+      team: j.team || "", ld: j.leader || "", ph: j.phone || "", wk: j.workers || "",
+      ptw: j.ptw || "", ap: j.approval || "", le: j.lineImpact || "",
+      rm: j.remark || "", seq: j.seq || "", fi: i
+    };
+  }
+
+  function signature() {
+    var parts = [];
+    for (var i = 0; i < JOBS.length; i++) {
+      parts.push(JOBS[i].d + "/" + (JOBS[i].fi == null ? "-" : JOBS[i].fi) + ":" + JOBS[i].st);
+    }
+    return UPDATED + "|" + parts.join("|");
+  }
+
+  var DATES = [];
+  JOBS.forEach(function (j) { if (DATES.indexOf(j.d) < 0) DATES.push(j.d); });
+  DATES.sort(); DATES.reverse();
+  if (!DATES.length) DATES = ["2026-12-04"];
+
+  function sessionGet(k, d) { try { return sessionStorage.getItem(k) || d; } catch (e) { return d; } }
+  function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+
+  function pick(v, list) { return list.indexOf(v) >= 0 ? v : list[0]; }
+  var state = {
+    region: pick(sessionGet("rg", "전체"), REGIONS),
+    date: pick(sessionGet("dt", DATES[0]), DATES),
+    tab: pick(sessionGet("tb", "today"), ["today","risk","chart"]),
+    range: pick(sessionGet("rg2", "week"), ["week","month"]),
+    vendor: "전체"
+  };
+
+  function el(tag, cls, txt) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined && txt !== null) n.textContent = String(txt);
+    return n;
+  }
+  function kids(node, list) {
+    if (typeof node.replaceChildren === "function") { node.replaceChildren.apply(node, list); return; }
+    while (node.firstChild) node.removeChild(node.firstChild);
+    for (var i = 0; i < list.length; i++) node.appendChild(list[i]);
+  }
+  function mmdd(s) { var p = String(s).split("-"); return p[1] + "/" + p[2]; }
+  function dow(s) { var p = String(s).split("-"); return WEEKDAY[new Date(+p[0], +p[1] - 1, +p[2]).getDay()]; }
+  function tel(ph) { return "tel:" + String(ph || "").replace(/[^0-9+]/g, ""); }
+
+  function statusKey(st) {
+    if (st === "작업 중") return "run";
+    if (st === "작업 전") return "ready";
+    if (st === "작업 중지") return "stop";
+    if (st === "작업 취소") return "cancel";
+    return "done";
+  }
+  function statusShort(st) {
+    if (st === "작업 완료") return "완료";
+    if (st === "작업 전") return "작업 전";
+    if (st === "작업 중") return "작업 중";
+    if (st === "작업 중지") return "중지";
+    if (st === "작업 취소") return "취소";
+    return st || "—";
+  }
+  function riskCls(rk) { var n = String(rk || "").replace(/[^0-9]/g, ""); return n ? "rk-c" + n : ""; }
+
+  function inRegion(j) { return state.region === "전체" || j.r === state.region; }
+  function jobsOn(date) { return JOBS.filter(function (j) { return j.d === date && inRegion(j); }); }
+  function jobsAll() { return JOBS.filter(inRegion).slice().sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }); }
+
+  var elHdDate = document.getElementById("hdDate");
+  var elHdScope = document.getElementById("hdScope");
+  var elHdStamp = document.getElementById("hdStamp");
+  var elHdDot = document.getElementById("hdDot");
+  var elRefresh = document.getElementById("refreshBtn");
+  var elSyncNote = document.getElementById("syncNote");
+  var elRegion = document.getElementById("regionChips");
+  var elTabs = document.getElementById("tabs");
+  var elTabToday = document.getElementById("tabToday");
+  var elTabRisk = document.getElementById("tabRisk");
+  var elTabChart = document.getElementById("tabChart");
+  var elNReady = document.getElementById("nReady");
+  var elNRun = document.getElementById("nRun");
+  var elNDone = document.getElementById("nDone");
+  var elFilters = document.getElementById("filterChips");
+  var elJobs = document.getElementById("jobList");
+  var elTodayEmpty = document.getElementById("todayEmpty");
+  var elRiskSum = document.getElementById("riskSum");
+  var elRiskList = document.getElementById("riskList");
+  var elRiskEmpty = document.getElementById("riskEmpty");
+  var elRange = document.getElementById("rangeSeg");
+  var elChartCap = document.getElementById("chartCap");
+  var elChartMax = document.getElementById("chartMax");
+  var elChart = document.getElementById("chart");
+  var elLegend = document.getElementById("legend");
+  var elChartTable = document.getElementById("chartTable");
+  var elFoot = document.getElementById("foot");
+
+  function renderHeader() {
+    elHdDate.textContent = mmdd(state.date) + " (" + dow(state.date) + ")";
+    elHdScope.textContent = state.region === "전체" ? "서부·중부·대구·부산 광랜" : REGION_LABEL[state.region] + " 광랜";
+    elHdStamp.textContent = "IOMS " + UPDATED;
+  }
+
+  function renderSync() {
+    elHdDot.className = "dot" + (LIVE.busy || LIVE.saving ? " busy" : LIVE.online ? "" : " off");
+    if (LIVE.err) {
+      elSyncNote.className = "sync err";
+      elSyncNote.textContent = LIVE.err;
+      elSyncNote.hidden = false;
+      return;
+    }
+    if (!LIVE.note) { elSyncNote.hidden = true; return; }
+    elSyncNote.className = "sync";
+    elSyncNote.textContent = LIVE.note;
+    elSyncNote.hidden = false;
+  }
+
+  function renderRegions() {
+    kids(elRegion, REGIONS.map(function (r) {
+      var n = 0;
+      for (var i = 0; i < JOBS.length; i++) {
+        if (JOBS[i].d === state.date && (r === "전체" || JOBS[i].r === r)) n++;
+      }
+      var b = el("button", "chip");
+      b.type = "button";
+      b.setAttribute("data-region", r);
+      b.setAttribute("aria-pressed", r === state.region ? "true" : "false");
+      b.appendChild(document.createTextNode(REGION_CHIP[r] || r));
+      b.appendChild(el("span", "n", n));
+      return b;
+    }));
+  }
+
+  function renderSummary() {
+    var list = jobsOn(state.date);
+    var r = 0, u = 0, d = 0;
+    list.forEach(function (j) {
+      var k = statusKey(j.st);
+      if (k === "ready") r++;
+      else if (k === "run") u++;
+      else d++;
+    });
+    kids(elNReady, [document.createTextNode(r), el("em", null, "건")]);
+    kids(elNRun, [document.createTextNode(u), el("em", null, "건")]);
+    kids(elNDone, [document.createTextNode(d), el("em", null, "건")]);
+  }
+
+  function renderFilters() {
+    var list = jobsOn(state.date);
+    var vendors = ["전체"];
+    list.forEach(function (j) { if (vendors.indexOf(j.v) < 0) vendors.push(j.v); });
+    if (vendors.indexOf(state.vendor) < 0) state.vendor = "전체";
+
+    var out = [];
+    DATES.forEach(function (dt) {
+      var b = el("button", "chip small");
+      b.type = "button";
+      b.setAttribute("data-date", dt);
+      b.setAttribute("aria-pressed", dt === state.date ? "true" : "false");
+      b.appendChild(document.createTextNode(mmdd(dt)));
+      if (dt === DATES[0]) b.appendChild(el("span", "n", "최신"));
+      out.push(b);
+    });
+    out.push(el("span", "sep"));
+    vendors.forEach(function (v) {
+      var b = el("button", "chip small");
+      b.type = "button";
+      b.setAttribute("data-vendor", v);
+      b.setAttribute("aria-pressed", v === state.vendor ? "true" : "false");
+      b.textContent = v === "전체" ? "협력사 전체" : v;
+      out.push(b);
+    });
+    kids(elFilters, out);
+  }
+
+  function detailRow(dl, k, v) {
+    if (!v) return;
+    dl.appendChild(el("dt", null, k));
+    dl.appendChild(el("dd", null, v));
+  }
+
+  function buildJob(j) {
+    var card = el("article", "job s-" + statusKey(j.st));
+    if (typeof j.fi === "number") card.setAttribute("data-fi", String(j.fi));
+
+    var top = el("div", "job-top");
+    top.appendChild(el("span", "bg st-" + statusKey(j.st), statusShort(j.st)));
+    top.appendChild(el("span", "bg v", j.v));
+    if (j.rk) top.appendChild(el("span", "bg " + riskCls(j.rk), j.rk));
+    if (state.region === "전체") top.appendChild(el("span", "bg rg", j.r));
+    card.appendChild(top);
+
+    card.appendChild(el("p", "job-t", j.t || "(공사명 없음)"));
+    if (j.w) card.appendChild(el("p", "job-w", j.w));
+
+    var meta = el("p", "job-m");
+    if (j.tm) meta.appendChild(el("span", "t", j.tm));
+    if (j.tm && j.loc) meta.appendChild(document.createTextNode(" · "));
+    meta.appendChild(document.createTextNode(j.loc || j.team || "-"));
+    card.appendChild(meta);
+
+    var who = el("p", "job-p");
+    if (j.ph) {
+      var a = el("a", "tel", j.ld || "조장");
+      a.setAttribute("href", tel(j.ph));
+      who.appendChild(a);
+    } else {
+      who.appendChild(document.createTextNode(j.ld || "조장"));
+    }
+    if (j.wk) who.appendChild(document.createTextNode(" · " + j.wk));
+    card.appendChild(who);
+
+    /* 현장 상태 변경 (실시간 DB에 저장) */
+    if (typeof j.fi === "number") {
+      var bar = el("div", "stb");
+      STS.forEach(function (s) {
+        var b = el("button", "stbi", s);
+        b.type = "button";
+        b.setAttribute("data-idx", String(j.fi));
+        b.setAttribute("data-st", s);
+        b.setAttribute("aria-pressed", j.st === s ? "true" : "false");
+        bar.appendChild(b);
+      });
+      card.appendChild(bar);
+      card.appendChild(el("p", "stb-live", "누르면 저장 · 15초마다 자동 동기화"));
+    }
+
+    var more = el("details", "job-more");
+    more.appendChild(el("summary", null, "상세"));
+    var dl = el("dl", "kv");
+    detailRow(dl, "사업", j.biz);
+    detailRow(dl, "팀", j.team);
+    detailRow(dl, "PTW", j.ptw);
+    detailRow(dl, "결재", j.ap);
+    detailRow(dl, "선로영향", j.le);
+    detailRow(dl, "비고", j.rm);
+    detailRow(dl, "접수", j.seq);
+    more.appendChild(dl);
+    card.appendChild(more);
+
+    return card;
+  }
+
+  function renderJobs() {
+    var list = jobsOn(state.date).filter(function (j) {
+      return state.vendor === "전체" || j.v === state.vendor;
+    });
+    list.sort(function (a, b) {
+      var oa = statusKey(a.st) === "run" ? 0 : statusKey(a.st) === "ready" ? 1 : statusKey(a.st) === "stop" ? 2 : 3;
+      var ob = statusKey(b.st) === "run" ? 0 : statusKey(b.st) === "ready" ? 1 : statusKey(b.st) === "stop" ? 2 : 3;
+      return oa - ob;
+    });
+    kids(elJobs, list.map(buildJob));
+    elJobs.hidden = !list.length;
+
+    if (list.length) { elTodayEmpty.hidden = true; return; }
+    var b = el("b", null, mmdd(state.date) + " (" + dow(state.date) + ") " + (REGION_LABEL[state.region] || "") + " 작업 없음");
+    kids(elTodayEmpty, [b, document.createTextNode(state.vendor !== "전체" ? "협력사를 바꿔 보세요." : "다른 날짜나 권역을 눌러 보세요.")]);
+    elTodayEmpty.hidden = false;
+  }
+
+  function renderRisk() {
+    var list = jobsAll().filter(function (j) { return j.rk || j.high; });
+    var groups = [];
+    var order = ["고위험", "C1", "C2", "C3"];
+    var map = {};
+    list.forEach(function (j) {
+      var g = j.high ? "고위험" : (j.rk || "기타");
+      if (!map[g]) { map[g] = []; groups.push(g); }
+      map[g].push(j);
+    });
+    groups.sort(function (a, b) {
+      var ia = order.indexOf(a); var ib = order.indexOf(b);
+      if (ia < 0) ia = 9; if (ib < 0) ib = 9;
+      return ia - ib;
+    });
+
+    var counts = groups.map(function (g) { return g + " " + map[g].length; }).join(" · ");
+    var lo = DATES[DATES.length - 1] || DATES[0], hi = DATES[0];
+    kids(elRiskSum, [document.createTextNode((state.region === "전체" ? "전체" : REGION_LABEL[state.region]) + " " + mmdd(lo) + "~" + mmdd(hi) + " · "), el("b", null, String(list.length)), document.createTextNode("건")]);
+    if (counts) elRiskSum.appendChild(document.createTextNode(" (" + counts + ")"));
+
+    kids(elRiskList, groups.map(function (g) {
+      var wrap = el("div", "rgrp");
+      var h = el("h2");
+      h.appendChild(el("span", "bg " + (g === "고위험" ? "rk-hi" : riskCls(g)), g));
+      h.appendChild(el("span", "cnt", map[g].length + "건"));
+      wrap.appendChild(h);
+      var inner = el("div", "rlist");
+      map[g].forEach(function (j) {
+        var row = el("div", "rrow");
+        var rt = el("div", "rt");
+        rt.appendChild(el("span", "bg rg", mmdd(j.d)));
+        rt.appendChild(el("span", "bg v", j.v));
+        if (state.region === "전체") rt.appendChild(el("span", "bg rg", j.r));
+        row.appendChild(rt);
+        row.appendChild(el("p", "rtitle", j.t || "(공사명 없음)"));
+        var m = el("p", "rmeta");
+        m.appendChild(document.createTextNode((j.tm ? j.tm + " · " : "") + (j.loc || j.team || "")));
+        row.appendChild(m);
+        if (j.ph) {
+          var p = el("p", "rmeta");
+          var a = el("a", "tel", (j.ld || "조장") + " " + j.ph);
+          a.setAttribute("href", tel(j.ph));
+          p.appendChild(a);
+          row.appendChild(p);
+        }
+        inner.appendChild(row);
+      });
+      wrap.appendChild(inner);
+      return wrap;
+    }));
+
+    elRiskEmpty.hidden = !!list.length;
+    if (!list.length) {
+      kids(elRiskEmpty, [el("b", null, "위험등급 작업이 없습니다"), document.createTextNode("다른 권역을 눌러 보세요.")]);
+    }
+  }
+
+  function renderChart() {
+    var d = SERIES[state.range];
+    var keys = state.region === "전체" ? ["s","j","dg","bs"] : [state.region === "서부" ? "s" : state.region === "중부" ? "j" : state.region === "대구" ? "dg" : "bs"];
+    var max = 1, totals = {};
+    keys.forEach(function (k) { totals[k] = 0; });
+    for (var i = 0; i < d.labels.length; i++) {
+      keys.forEach(function (k) {
+        var v = d[k][i] || 0;
+        if (v > max) max = v;
+        totals[k] += v;
+      });
+    }
+    elChartCap.textContent = d.cap;
+    elChartMax.textContent = "최대 " + max + "건";
+
+    var wrapW = elChart.parentNode && elChart.parentNode.clientWidth ? elChart.parentNode.clientWidth : 320;
+    var minW = d.labels.length * (keys.length * 8 + 14);
+    elChart.style.minWidth = Math.max(minW, wrapW) + "px";
+
+    kids(elChart, d.labels.map(function (lab, i) {
+      var g = el("div", "cgroup" + (i === d.cur ? " cur" : ""));
+      var bars = el("div", "cbars");
+      keys.forEach(function (k) {
+        var v = d[k][i] || 0;
+        var bar = el("div", "cbar " + k + (v ? "" : " zero"));
+        bar.style.height = v ? Math.max(3, Math.round(v / max * 132)) + "px" : "2px";
+        bars.appendChild(bar);
+      });
+      g.appendChild(bars);
+      g.appendChild(el("div", "cx", lab));
+      return g;
+    }));
+
+    var lg = [];
+    var names = { s:"서부", j:"중부", dg:"대구", bs:"부산" };
+    keys.forEach(function (k) {
+      var s = el("span");
+      s.appendChild(el("i", k));
+      s.appendChild(document.createTextNode(names[k] + " "));
+      var t = el("span", "tot", String(totals[k]));
+      s.appendChild(t);
+      lg.push(s);
+    });
+    kids(elLegend, lg);
+
+    var table = el("table");
+    var thead = el("thead"), trh = el("tr");
+    trh.appendChild(el("th", null, "구간"));
+    keys.forEach(function (k) { trh.appendChild(el("th", null, names[k])); });
+    trh.appendChild(el("th", null, "합계"));
+    thead.appendChild(trh); table.appendChild(thead);
+    var tb = el("tbody");
+    for (var r = 0; r < d.labels.length; r++) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, d.labels[r]));
+      var sum = 0;
+      keys.forEach(function (k) { var v = d[k][r] || 0; sum += v; tr.appendChild(el("td", null, String(v))); });
+      tr.appendChild(el("td", null, String(sum)));
+      tb.appendChild(tr);
+    }
+    table.appendChild(tb);
+    kids(elChartTable, [table]);
+
+    var btns = elRange.querySelectorAll("button");
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].setAttribute("aria-pressed", btns[b].getAttribute("data-range") === state.range ? "true" : "false");
+    }
+  }
+
+  function renderTabs() {
+    var btns = elTabs.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute("aria-selected", btns[i].getAttribute("data-tab") === state.tab ? "true" : "false");
+    }
+    elTabToday.hidden = state.tab !== "today";
+    elTabRisk.hidden = state.tab !== "risk";
+    elTabChart.hidden = state.tab !== "chart";
+  }
+
+  function renderFoot() {
+    kids(elFoot, [document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신")]);
+  }
+
+  function render() {
+    renderHeader();
+    renderSync();
+    renderRegions();
+    renderTabs();
+    renderSummary();
+    renderFilters();
+    renderJobs();
+    renderRisk();
+    renderChart();
+    renderFoot();
+  }
+
+  /* ── 실시간 DB 읽기 ── */
+  function rebuildDates() {
+    DATES = [];
+    JOBS.forEach(function (j) { if (DATES.indexOf(j.d) < 0) DATES.push(j.d); });
+    DATES.sort(); DATES.reverse();
+    if (!DATES.length) DATES = ["2026-12-04"];
+    if (DATES.indexOf(state.date) < 0) state.date = DATES[0];
+  }
+
+  function applySnapshot(s) {
+    if (!s || !s.date || !s.jobs || !s.jobs.length) return false;
+    var date = String(s.date);
+    var keep = JOBS.filter(function (x) { return x.d !== date; });
+    var add = [];
+    for (var i = 0; i < s.jobs.length; i++) add.push(fromSnap(s, i));
+    JOBS = keep.concat(add);
+    if (s.updatedAt) UPDATED = String(s.updatedAt);
+    LIVE.note = s.summaryNote ? "IOMS " + String(s.summaryNote) : "";
+    LIVE.at = s.updatedAt ? String(s.updatedAt) : "";
+    LIVE.sig = signature();
+    rebuildDates();
+    return true;
+  }
+
+  function refresh(manual) {
+    if (LIVE.busy) return;
+    LIVE.busy = true;
+    if (manual) LIVE.err = "";
+    renderSync();
+    var url = RTDB + "/snapshot.json?_=" + (new Date().getTime());
+    fetch(url, { cache: "no-store", mode: "cors" })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (s) {
+        LIVE.busy = false;
+        if (!applySnapshot(s)) throw new Error("빈 스냅샷");
+        LIVE.online = true;
+        LIVE.err = "";
+        render();
+      })
+      .catch(function (e) {
+        LIVE.busy = false;
+        LIVE.online = false;
+        LIVE.err = "실시간 연결 실패(" + (e && e.message ? e.message : e) + ") · 내장 데이터로 표시 중 · ↻ 다시 시도";
+        renderSync();
+      });
+  }
+
+  /* ── 상태 저장 (PATCH snapshot/jobs/<idx>) ── */
+  function findJob(idx) {
+    for (var i = 0; i < JOBS.length; i++) { if (JOBS[i].fi === idx) return JOBS[i]; }
+    return null;
+  }
+
+  function paintCard(job) {
+    var card = elJobs.querySelector('[data-fi="' + job.fi + '"]');
+    if (!card) { renderJobs(); return; }
+    card.parentNode.replaceChild(buildJob(job), card);
+  }
+
+  function saveStatus(idx, status) {
+    var job = findJob(idx);
+    if (!job) return;
+    var prev = job.st;
+    if (prev === status) return;
+    job.st = status;
+    paintCard(job);
+    renderSummary();
+
+    LIVE.saving++;
+    renderSync();
+    var url = RTDB + "/snapshot/jobs/" + idx + ".json";
+    fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: status })
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (res) {
+        LIVE.saving = Math.max(0, LIVE.saving - 1);
+        LIVE.online = true;
+        LIVE.err = "";
+        LIVE.note = "저장됨 · " + (job.t || "").slice(0, 24) + " → " + status;
+        renderSync();
+      })
+      .catch(function (e) {
+        LIVE.saving = Math.max(0, LIVE.saving - 1);
+        job.st = prev;
+        paintCard(job);
+        renderSummary();
+        LIVE.err = "저장 실패(" + (e && e.message ? e.message : e) + ") · 상태를 되돌렸습니다";
+        renderSync();
+      });
+  }
+
+  /* ── 실시간 스트림(가능하면 즉시 반영, 실패하면 15초 폴링) ── */
+  function startStream() {
+    if (typeof window.EventSource !== "function") return;
+    var es;
+    try { es = new EventSource(RTDB + "/snapshot/jobs.json"); } catch (e) { return; }
+    function onNode(d) {
+      if (!d || typeof d.path !== "string") return;
+      var m = /^\/(\d+)\/status$/.exec(d.path);
+      if (!m) return;
+      var idx = parseInt(m[1], 10);
+      var job = findJob(idx);
+      if (!job) { refresh(); return; }
+      var st = d.data;
+      if (typeof st !== "string" || job.st === st) return;
+      job.st = st;
+      paintCard(job);
+      renderSummary();
+    }
+    es.addEventListener("put", function (e) { try { onNode(JSON.parse(e.data)); } catch (err) {} });
+    es.addEventListener("patch", function (e) { try { onNode(JSON.parse(e.data)); } catch (err) {} });
+    es.addEventListener("error", function () { try { es.close(); } catch (err) {} });
+  }
+
+  /* events */
+  elRegion.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-region]") : null;
+    if (!b) return;
+    state.region = b.getAttribute("data-region");
+    state.vendor = "전체";
+    sessionSet("rg", state.region);
+    render();
+  });
+
+  elFilters.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var d = t.closest("[data-date]");
+    var v = t.closest("[data-vendor]");
+    if (d) {
+      state.date = d.getAttribute("data-date");
+      state.vendor = "전체";
+      sessionSet("dt", state.date);
+    } else if (v) {
+      state.vendor = v.getAttribute("data-vendor");
+    } else { return; }
+    renderHeader();
+    renderRegions();
+    renderSummary();
+    renderFilters();
+    renderJobs();
+  });
+
+  elTabs.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-tab]") : null;
+    if (!b) return;
+    state.tab = b.getAttribute("data-tab");
+    sessionSet("tb", state.tab);
+    renderTabs();
+    if (state.tab === "chart") renderChart();
+  });
+
+  elRange.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-range]") : null;
+    if (!b) return;
+    state.range = b.getAttribute("data-range");
+    sessionSet("rg2", state.range);
+    renderChart();
+  });
+
+  elJobs.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-idx][data-st]") : null;
+    if (!b) return;
+    var idx = parseInt(b.getAttribute("data-idx"), 10);
+    if (isNaN(idx)) return;
+    saveStatus(idx, b.getAttribute("data-st"));
+  });
+
+  elRefresh.addEventListener("click", function () { refresh(true); });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") refresh(false);
+  });
+
+  render();
+  refresh(false);
+  startStream();
+  setInterval(function () { refresh(false); }, POLL_MS);
+})();
+</script>
+</body>
+</html>
