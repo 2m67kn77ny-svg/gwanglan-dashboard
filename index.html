@@ -824,6 +824,20 @@
       msg = state.vendor !== "전체" ? "협력사를 바꿔 보세요." : "IOMS에 이 날짜로 등록된 광랜 작업이 없습니다. 다른 날짜를 선택해 보세요.";
     }
     kids(elTodayEmpty, [b, document.createTextNode(msg)]);
+    /* 빈 날짜에는 가장 최근 작업일로 바로 가는 버튼을 붙인다 */
+    if (!(meta && meta.missing) && state.vendor === "전체" && !state.wxOnly) {
+      var prev = "";
+      for (var di = 0; di < DATES.length; di++) {
+        if (DATES[di] !== state.date && JOBS.some(function (x) { return x.d === DATES[di]; })) { prev = DATES[di]; break; }
+      }
+      if (prev) {
+        var pb = el("button", "chip small", mmdd(prev) + " (" + dow(prev) + ") 보기");
+        pb.type = "button";
+        pb.addEventListener("click", function () { setDate(prev); });
+        elTodayEmpty.appendChild(el("br"));
+        elTodayEmpty.appendChild(pb);
+      }
+    }
     elTodayEmpty.hidden = false;
   }
 
