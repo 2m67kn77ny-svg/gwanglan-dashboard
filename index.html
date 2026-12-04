@@ -100,6 +100,17 @@
   .chip.small{padding:6px 9px;font-size:12px;border-radius:9px}
   .sep{flex:0 0 auto;width:1px;background:var(--line);margin:3px 3px}
 
+  /* date bar */
+  .datebar{display:flex;align-items:center;gap:5px;margin:0 2px 10px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+  .darrow{flex:0 0 auto;width:36px;height:34px;appearance:none;border:0;border-radius:9px;background:var(--card2);color:var(--ink2);font-size:11px;font-weight:800;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .13s,transform .1s}
+  .darrow:active{transform:scale(.95)}
+  .darrow:hover{background:var(--line2)}
+  .dinput{flex:1 1 auto;min-width:0;appearance:none;border:0;background:transparent;color:var(--ink);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;font-weight:800;text-align:center;padding:6px 2px;letter-spacing:-.02em;cursor:pointer}
+  .dinput::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.55}
+  .dtoday{flex:0 0 auto;appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--ink2);border-radius:9px;padding:0 11px;height:34px;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .dtoday[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+  @media (prefers-color-scheme:dark){ .dtoday[aria-pressed="true"]{background:var(--seobu);border-color:var(--seobu);color:#08111f} }
+
   /* tabs */
   .tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 2px 12px;box-shadow:var(--shadow)}
   .tabs button{
@@ -293,10 +304,17 @@
 
   <p class="sync" id="syncNote" hidden></p>
 
+  <div class="datebar" role="group" aria-label="날짜 선택">
+    <button class="darrow" type="button" id="datePrev" aria-label="이전 날짜">◀</button>
+    <input class="dinput" type="date" id="datePick" aria-label="날짜 선택">
+    <button class="darrow" type="button" id="dateNext" aria-label="다음 날짜">▶</button>
+    <button class="dtoday" type="button" id="dateToday" aria-pressed="false">오늘</button>
+  </div>
+
   <nav class="chips" id="regionChips" aria-label="권역"></nav>
 
   <div class="tabs" id="tabs" role="tablist">
-    <button type="button" data-tab="today" role="tab" aria-selected="true">📋 오늘 작업</button>
+    <button type="button" data-tab="today" role="tab" aria-selected="true">📋 일일 작업</button>
     <button type="button" data-tab="risk" role="tab" aria-selected="false">⚠️ 위험작업</button>
     <button type="button" data-tab="chart" role="tab" aria-selected="false">📊 주간·월간</button>
   </div>
@@ -416,7 +434,9 @@
   /* ── Firebase Realtime Database 실시간 연동 ── */
   var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
   var POLL_MS = 15000;
-  var LIVE = { online: false, busy: false, pending: false, err: "", note: "", sig: "", at: "", manualAt: 0, manualText: "" };
+  var LIVE = { online: false, busy: false, pending: false, err: "", note: "", sig: "", at: "", manualAt: 0, manualText: "", rootDate: "" };
+  /* 날짜별 스냅샷 상태: {updatedAt, note, missing, source} */
+  var DATE_META = {};
 
   /* 스냅샷의 권역 분류: region 코드(daegu/busan) → 팀명 → 공사명·주소 순으로 대구/부산 판별 */
   function snapRegion(j) {
@@ -442,7 +462,7 @@
       t: j.title || "", w: j.work || "", tm: j.time || "", loc: j.location || "",
       team: j.team || "", ld: j.leader || "", ph: j.phone || "", wk: j.workers || "",
       ptw: j.ptw || "", ap: j.approval || "", le: j.lineImpact || "",
-      rm: j.remark || "", seq: j.seq || "", fi: i,
+      rm: j.remark || "", seq: j.seq || "", fi: String(s.date) + "#" + i,
       wx: (j.wx && typeof j.wx === "object") ? j.wx : null
     };
   }
@@ -464,9 +484,20 @@
   function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
 
   function pick(v, list) { return list.indexOf(v) >= 0 ? v : list[0]; }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function shiftDate(s, n) {
+    var p = String(s).split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function validDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")); }
   var state = {
     region: pick(sessionGet("rg", "전체"), REGIONS),
-    date: pick(sessionGet("dt", DATES[0]), DATES),
+    date: todayStr(),
     tab: pick(sessionGet("tb", "today"), ["today","risk","chart"]),
     range: pick(sessionGet("rg2", "week"), ["week","month"]),
     vendor: "전체",
@@ -570,11 +601,22 @@
   var elLegend = document.getElementById("legend");
   var elChartTable = document.getElementById("chartTable");
   var elFoot = document.getElementById("foot");
+  var elDatePick = document.getElementById("datePick");
+  var elDatePrev = document.getElementById("datePrev");
+  var elDateNext = document.getElementById("dateNext");
+  var elDateToday = document.getElementById("dateToday");
+
+  function renderDateBar() {
+    if (elDatePick.value !== state.date) elDatePick.value = state.date;
+    var isToday = state.date === todayStr();
+    elDateToday.setAttribute("aria-pressed", isToday ? "true" : "false");
+  }
 
   function renderHeader() {
     elHdDate.textContent = mmdd(state.date) + " (" + dow(state.date) + ")";
     elHdScope.textContent = state.region === "전체" ? "서부·중부·대구·부산 광랜" : REGION_LABEL[state.region] + " 광랜";
-    elHdStamp.textContent = "IOMS " + UPDATED;
+    var m = DATE_META[state.date];
+    elHdStamp.textContent = m ? (m.updatedAt ? "IOMS " + m.updatedAt : "IOMS —") : "IOMS";
   }
 
   function renderSync() {
@@ -693,7 +735,7 @@
 
   function buildJob(j) {
     var card = el("article", "job s-" + statusKey(j.st));
-    if (typeof j.fi === "number") card.setAttribute("data-fi", String(j.fi));
+    if (j.fi !== undefined && j.fi !== null) card.setAttribute("data-fi", String(j.fi));
 
     var top = el("div", "job-top");
     top.appendChild(el("span", "bg st-" + statusKey(j.st), statusShort(j.st)));
@@ -773,8 +815,16 @@
       elTodayEmpty.hidden = false;
       return;
     }
-    var b = el("b", null, mmdd(state.date) + " (" + dow(state.date) + ") " + (REGION_LABEL[state.region] || "") + " 작업 없음");
-    kids(elTodayEmpty, [b, document.createTextNode(state.vendor !== "전체" ? "협력사를 바꿔 보세요." : "다른 날짜나 권역을 눌러 보세요.")]);
+    var meta = DATE_META[state.date];
+    var b, msg;
+    if (meta && meta.missing) {
+      b = el("b", null, "해당 날짜(" + state.date + ")에 동기화된 작업 데이터가 없습니다");
+      msg = "상단 날짜에서 다른 날짜를 선택하거나 ↻ 새로고침을 눌러 다시 확인하세요.";
+    } else {
+      b = el("b", null, mmdd(state.date) + " (" + dow(state.date) + ") " + (REGION_LABEL[state.region] || "") + " 작업 없음");
+      msg = state.vendor !== "전체" ? "협력사를 바꿔 보세요." : "IOMS에 이 날짜로 등록된 광랜 작업이 없습니다. 다른 날짜를 선택해 보세요.";
+    }
+    kids(elTodayEmpty, [b, document.createTextNode(msg)]);
     elTodayEmpty.hidden = false;
   }
 
@@ -917,7 +967,7 @@
 
   function renderFoot() {
     var out = [];
-    out.push(document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신"));
+    out.push(document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 상단 날짜로 날짜별 조회, 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신"));
     out.push(el("br"));
     out.push(document.createTextNode("날씨·기온·풍속: "));
     var a1 = el("a", null, "\uF8FF Weather");
@@ -938,6 +988,7 @@
 
   function render() {
     renderHeader();
+    renderDateBar();
     renderSync();
     renderRegions();
     renderTabs();
@@ -953,23 +1004,28 @@
   function rebuildDates() {
     DATES = [];
     JOBS.forEach(function (j) { if (DATES.indexOf(j.d) < 0) DATES.push(j.d); });
+    for (var k in DATE_META) { if (!DATE_META[k].missing && DATES.indexOf(k) < 0) DATES.push(k); }
     DATES.sort(); DATES.reverse();
     if (!DATES.length) DATES = ["2026-12-04"];
-    if (DATES.indexOf(state.date) < 0) state.date = DATES[0];
   }
 
-  function applySnapshot(s) {
-    if (!s || !s.date || !s.jobs || !s.jobs.length) return false;
+  /* 스냅샷 적용 — jobs가 빈 날짜도 그 날짜의 상태로 기록한다 */
+  function applySnapshot(s, source) {
+    if (!s || !s.date) return false;
     var date = String(s.date);
+    var js = (s.jobs && s.jobs.length) ? s.jobs : [];
     var keep = JOBS.filter(function (x) { return x.d !== date; });
     var add = [];
-    for (var i = 0; i < s.jobs.length; i++) add.push(fromSnap(s, i));
+    for (var i = 0; i < js.length; i++) add.push(fromSnap(s, i));
     JOBS = keep.concat(add);
+    DATE_META[date] = {
+      updatedAt: s.updatedAt ? String(s.updatedAt) : "",
+      note: s.summaryNote ? String(s.summaryNote) : "",
+      missing: false,
+      source: source || "date"
+    };
+    if (source === "root" || date === LIVE.rootDate) LIVE.rootDate = date;
     if (s.updatedAt) UPDATED = String(s.updatedAt);
-    LIVE.note = s.summaryNote ? "IOMS " + String(s.summaryNote) : "";
-    LIVE.at = s.updatedAt ? String(s.updatedAt) : "";
-    /* 방금 ↻ 로 확인한 안내는 잠시 그대로 둔다 */
-    if (LIVE.manualAt && (new Date().getTime() - LIVE.manualAt) < 25000) LIVE.note = LIVE.manualText;
     LIVE.sig = signature();
     rebuildDates();
     return true;
@@ -981,10 +1037,19 @@
   }
 
   function manualNote() {
-    return (UPDATED ? "IOMS " + UPDATED + " 최신" : "IOMS 최신") + " · 방금 확인 (" + hhmm() + ")";
+    var m = DATE_META[state.date];
+    return (m && m.updatedAt ? "IOMS " + m.updatedAt + " 최신" : "IOMS 최신") + " · 방금 확인 (" + hhmm() + ")";
   }
 
-  function refresh(manual) {
+  function fetchJson(url) {
+    return fetch(url, { cache: "no-store", mode: "cors" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+
+  /* 선택한 날짜의 스냅샷을 불러온다: /snapshots/YYYY-MM-DD.json → (없으면) /snapshot.json이 같은 날짜일 때만 */
+  function loadDate(date, manual) {
     if (LIVE.busy) {
       /* 자동 갱신 중에 눌렀어도 반응이 보이게: 끝난 뒤 한 번 더 확인한다 */
       if (manual) { LIVE.pending = true; LIVE.note = "새로고침 중…"; renderSync(); }
@@ -994,17 +1059,32 @@
     LIVE.pending = false;
     if (manual) { LIVE.err = ""; LIVE.note = "새로고침 중…"; }
     renderSync();
-    var url = RTDB + "/snapshot.json?_=" + (new Date().getTime());
-    fetch(url, { cache: "no-store", mode: "cors" })
-      .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
+    var ts = new Date().getTime();
+    fetchJson(RTDB + "/snapshots/" + date + ".json?_=" + ts)
       .then(function (s) {
+        if (s && String(s.date) === date) return { snap: s, src: "date" };
+        return fetchJson(RTDB + "/snapshot.json?_=" + (ts + 1)).then(function (root) {
+          return (root && String(root.date) === date) ? { snap: root, src: "root" } : null;
+        });
+      })
+      .then(function (hit) {
         LIVE.busy = false;
-        if (!applySnapshot(s)) throw new Error("빈 스냅샷");
         LIVE.online = true;
         LIVE.err = "";
+        if (!hit) {
+          DATE_META[date] = { updatedAt: "", note: "", missing: true, source: "none" };
+          rebuildDates();
+          if (state.date === date) {
+            LIVE.note = "";
+            LIVE.manualAt = 0;
+            render();
+          }
+          return;
+        }
+        applySnapshot(hit.snap, hit.src);
+        if (state.date !== date) return;
+        LIVE.note = DATE_META[date].note ? "IOMS " + DATE_META[date].note : "";
+        LIVE.at = DATE_META[date].updatedAt;
         if (manual) {
           LIVE.manualAt = new Date().getTime();
           LIVE.manualText = manualNote();
@@ -1020,13 +1100,30 @@
         renderSync();
       })
       .then(function () {
-        if (LIVE.pending) { LIVE.pending = false; refresh(true); }
+        if (LIVE.pending) { LIVE.pending = false; loadDate(state.date, true); }
       });
+  }
+
+  function refresh(manual) { loadDate(state.date, manual); }
+
+  function setDate(date) {
+    if (!validDate(date)) return;
+    if (date === state.date) { if (DATE_META[date] && !DATE_META[date].missing) return; }
+    state.date = date;
+    state.vendor = "전체";
+    state.wxOnly = false;
+    sessionSet("wxo", "0");
+    sessionSet("dt", state.date);
+    LIVE.note = "";
+    LIVE.manualAt = 0;
+    render();
+    loadDate(state.date, false);
   }
 
   /* ── 실시간 스트림으로 받은 상태를 카드에 반영 ── */
   function findJob(idx) {
-    for (var i = 0; i < JOBS.length; i++) { if (JOBS[i].fi === idx) return JOBS[i]; }
+    var key = state.date + "#" + idx;
+    for (var i = 0; i < JOBS.length; i++) { if (JOBS[i].fi === key) return JOBS[i]; }
     return null;
   }
 
@@ -1043,6 +1140,8 @@
     try { es = new EventSource(RTDB + "/snapshot/jobs.json"); } catch (e) { return; }
     function onNode(d) {
       if (!d || typeof d.path !== "string") return;
+      /* 실시간 스트림은 루트(/snapshot.json) 날짜의 카드에만 적용한다 */
+      if (!LIVE.rootDate || state.date !== LIVE.rootDate) return;
       var m = /^\/(\d+)\/status$/.exec(d.path);
       if (!m) return;
       var idx = parseInt(m[1], 10);
@@ -1077,11 +1176,11 @@
     var v = t.closest("[data-vendor]");
     var w = t.closest("[data-wx]");
     if (d) {
-      state.date = d.getAttribute("data-date");
+      var nd = d.getAttribute("data-date");
+      if (nd !== state.date) { setDate(nd); return; }
       state.vendor = "전체";
       state.wxOnly = false;
       sessionSet("wxo", "0");
-      sessionSet("dt", state.date);
     } else if (v) {
       state.vendor = v.getAttribute("data-vendor");
     } else if (w) {
@@ -1116,6 +1215,14 @@
 
   elRefresh.addEventListener("click", function () { refresh(true); });
 
+  elDatePrev.addEventListener("click", function () { setDate(shiftDate(state.date, -1)); });
+  elDateNext.addEventListener("click", function () { setDate(shiftDate(state.date, 1)); });
+  elDateToday.addEventListener("click", function () { setDate(todayStr()); });
+  elDatePick.addEventListener("change", function () {
+    if (validDate(elDatePick.value)) setDate(elDatePick.value);
+    else elDatePick.value = state.date;
+  });
+
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") refresh(false);
   });
@@ -1141,7 +1248,10 @@
 
   function boot() {
     render();
-    refresh(false);
+    loadDate(state.date, false);
+    fetchJson(RTDB + "/snapshot/date.json")
+      .then(function (d) { if (typeof d === "string" && validDate(d)) LIVE.rootDate = d; })
+      .catch(function () {});
     startStream();
     setInterval(function () { refresh(false); }, POLL_MS);
   }
