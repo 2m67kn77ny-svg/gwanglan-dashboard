@@ -168,6 +168,22 @@
   .empty{margin:14px 0 0;padding:22px 16px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:14px;color:var(--sub);font-size:13px;font-weight:600;line-height:1.6}
   .empty b{display:block;color:var(--ink2);margin-bottom:3px}
 
+  /* weather + IOMS stop criteria */
+  .wxsum{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;margin:0 2px 8px;padding:7px 10px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);font-size:12px;font-weight:700;color:var(--ink2);line-height:1.35;word-break:keep-all}
+  .wxsum .k{color:var(--sub);font-weight:700}
+  .wxsum b{font-family:'JetBrains Mono',monospace;font-weight:700}
+  .wxsum b.s0{color:var(--run)} .wxsum b.s1{color:var(--c2)} .wxsum b.s2{color:var(--stop)}
+  .wxsum .note{flex:1 0 100%;font-size:11px;font-weight:600;color:var(--sub)}
+  .wx{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-top:7px;padding-top:6px;border-top:1px dashed var(--line2)}
+  .wx-line{font-size:12px;font-weight:650;color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere}
+  .wx-bg{display:inline-flex;align-items:center;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:800;line-height:1.5;word-break:keep-all}
+  .wx-bg.ok{color:var(--run);background:var(--run-bg)}
+  .wx-bg.warn{color:var(--c2);background:var(--c2-bg)}
+  .wx-bg.stop{color:#fff;background:#d92d20}
+  @media (prefers-color-scheme:dark){ .wx-bg.stop{color:#2a0806;background:#ff8b82} }
+  .wx-reason{flex:1 0 100%;font-size:11px;font-weight:600;color:var(--sub);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+  .job.s-stop .wx-bg.ok,.job.s-cancel .wx-bg.ok{color:var(--sub);background:var(--card2)}
+
   /* risk tab */
   .rsum{margin:0 2px 10px;font-size:12.5px;color:var(--sub);font-weight:700}
   .rsum b{color:var(--ink);font-family:'JetBrains Mono',monospace}
@@ -292,6 +308,7 @@
       <div class="num done"><span class="k">완료·중지</span><span class="v" id="nDone">0<em>건</em></span></div>
     </div>
     <nav class="chips date" id="filterChips" aria-label="날짜·협력사"></nav>
+    <p class="wxsum" id="wxSum" hidden></p>
     <div class="jobs" id="jobList"></div>
     <p class="empty" id="todayEmpty" hidden></p>
   </section>
@@ -425,7 +442,8 @@
       t: j.title || "", w: j.work || "", tm: j.time || "", loc: j.location || "",
       team: j.team || "", ld: j.leader || "", ph: j.phone || "", wk: j.workers || "",
       ptw: j.ptw || "", ap: j.approval || "", le: j.lineImpact || "",
-      rm: j.remark || "", seq: j.seq || "", fi: i
+      rm: j.remark || "", seq: j.seq || "", fi: i,
+      wx: (j.wx && typeof j.wx === "object") ? j.wx : null
     };
   }
 
@@ -451,7 +469,8 @@
     date: pick(sessionGet("dt", DATES[0]), DATES),
     tab: pick(sessionGet("tb", "today"), ["today","risk","chart"]),
     range: pick(sessionGet("rg2", "week"), ["week","month"]),
-    vendor: "전체"
+    vendor: "전체",
+    wxOnly: sessionGet("wxo", "0") === "1"
   };
 
   function el(tag, cls, txt) {
@@ -486,6 +505,39 @@
   }
   function riskCls(rk) { var n = String(rk || "").replace(/[^0-9]/g, ""); return n ? "rk-c" + n : ""; }
 
+  /* ── 날씨·작업중지 기준 표시 ── */
+  function num(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    var n = Math.round(Number(v) * 10) / 10;
+    return String(n).replace(/\.0$/, "");
+  }
+  function wxIcon(w) {
+    var c = String((w && w.cond) || "");
+    if (/눈|폭설/.test(c)) return "❄️";
+    if (/비|소나기|이슬비|우박/.test(c)) return "🌧️";
+    if (/안개|연무|연기/.test(c)) return "🌫️";
+    if (/맑음/.test(c)) return "☀️";
+    if (/구름/.test(c)) return "⛅";
+    return "🌤️";
+  }
+  function wxLine(w) {
+    var t = "";
+    if (w.temp !== null && w.temp !== undefined) t += num(w.temp) + "°C";
+    if (w.feels !== null && w.feels !== undefined) {
+      t += (t ? "" : "") + "(체감 " + num(w.feels) + "°C)";
+    }
+    var out = wxIcon(w) + " " + (t || num(w.temp) + "°C");
+    if (w.wind !== null && w.wind !== undefined) out += " · 바람 " + num(w.wind) + "m/s";
+    if (w.cond) out += " · " + w.cond;
+    if (w.area) out += " · " + w.area;
+    return out;
+  }
+  function wxStatus(w) {
+    var s = String((w && w.status) || "");
+    return s === "stop" || s === "warn" ? s : "ok";
+  }
+  function hasWxAlert(j) { return !!(j.wx && wxStatus(j.wx) !== "ok"); }
+
   function inRegion(j) { return state.region === "전체" || j.r === state.region; }
   function jobsOn(date) { return JOBS.filter(function (j) { return j.d === date && inRegion(j); }); }
   function jobsAll() { return JOBS.filter(inRegion).slice().sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }); }
@@ -506,6 +558,7 @@
   var elNDone = document.getElementById("nDone");
   var elFilters = document.getElementById("filterChips");
   var elJobs = document.getElementById("jobList");
+  var elWxSum = document.getElementById("wxSum");
   var elTodayEmpty = document.getElementById("todayEmpty");
   var elRiskSum = document.getElementById("riskSum");
   var elRiskList = document.getElementById("riskList");
@@ -595,7 +648,41 @@
       b.textContent = v === "전체" ? "협력사 전체" : v;
       out.push(b);
     });
+    var wxN = list.filter(hasWxAlert).length;
+    if (list.some(function (j) { return !!j.wx; })) {
+      out.push(el("span", "sep"));
+      var wb = el("button", "chip small");
+      wb.type = "button";
+      wb.setAttribute("data-wx", "1");
+      wb.setAttribute("aria-pressed", state.wxOnly ? "true" : "false");
+      wb.appendChild(document.createTextNode("🚨 기상주의만"));
+      wb.appendChild(el("span", "n", wxN));
+      out.push(wb);
+    }
     kids(elFilters, out);
+  }
+
+  function renderWxSum() {
+    var list = jobsOn(state.date).filter(function (j) { return !!j.wx; });
+    if (!list.length) { elWxSum.hidden = true; return; }
+    var n = { ok: 0, warn: 0, stop: 0 }, at = "", unknown = false;
+    list.forEach(function (j) {
+      var s = wxStatus(j.wx);
+      n[s] = (n[s] || 0) + 1;
+      if (j.wx.at) at = j.wx.at;
+      if (j.wx.alertsAvailable === false) unknown = true;
+    });
+    var out = [];
+    out.push(el("span", "k", "🌤️ 날씨" + (at ? " " + at : "") + " 기준"));
+    out.push(el("span", null, "· ✅ 정상"));
+    out.push(el("b", "s0", String(n.ok)));
+    out.push(el("span", null, "· ⚠️ 경계"));
+    out.push(el("b", "s1", String(n.warn)));
+    out.push(el("span", null, "· 🚨 중지"));
+    out.push(el("b", "s2", String(n.stop)));
+    if (unknown) out.push(el("span", "note", "※ 기상특보 정보는 날씨 API가 제공하지 않아 특보 발령 여부는 미확인 — 특보는 IOMS 공지로 확인"));
+    kids(elWxSum, out);
+    elWxSum.hidden = false;
   }
 
   function detailRow(dl, k, v) {
@@ -623,6 +710,19 @@
     if (j.tm && j.loc) meta.appendChild(document.createTextNode(" · "));
     meta.appendChild(document.createTextNode(j.loc || j.team || "-"));
     card.appendChild(meta);
+
+    if (j.wx && (j.wx.status || j.wx.temp !== undefined)) {
+      var wxs = wxStatus(j.wx);
+      var wxBox = el("div", "wx");
+      var pill = el("span", "wx-bg " + wxs, j.wx.badge || (wxs === "stop" ? "🚨 작업중지 기준" : wxs === "warn" ? "⚠️ 기상 경계" : "✅ 기상 정상"));
+      if (j.wx.reason) pill.setAttribute("title", j.wx.reason);
+      wxBox.appendChild(pill);
+      var wline = el("span", "wx-line", wxLine(j.wx));
+      if (j.wx.reason) wline.setAttribute("title", j.wx.reason);
+      wxBox.appendChild(wline);
+      if (wxs !== "ok" && j.wx.reason) wxBox.appendChild(el("span", "wx-reason", j.wx.reason));
+      card.appendChild(wxBox);
+    }
 
     var who = el("p", "job-p");
     if (j.ph) {
@@ -653,7 +753,9 @@
 
   function renderJobs() {
     var list = jobsOn(state.date).filter(function (j) {
-      return state.vendor === "전체" || j.v === state.vendor;
+      if (state.vendor !== "전체" && j.v !== state.vendor) return false;
+      if (state.wxOnly && !hasWxAlert(j)) return false;
+      return true;
     });
     list.sort(function (a, b) {
       var oa = statusKey(a.st) === "run" ? 0 : statusKey(a.st) === "ready" ? 1 : statusKey(a.st) === "stop" ? 2 : 3;
@@ -662,8 +764,15 @@
     });
     kids(elJobs, list.map(buildJob));
     elJobs.hidden = !list.length;
+    renderWxSum();
 
     if (list.length) { elTodayEmpty.hidden = true; return; }
+    if (state.wxOnly) {
+      var wb = el("b", null, "기상 경계·중지 작업 없음");
+      kids(elTodayEmpty, [wb, document.createTextNode("이 날짜는 모두 ✅ 기상 정상입니다. 상단 필터를 한 번 더 누르면 전체가 보입니다.")]);
+      elTodayEmpty.hidden = false;
+      return;
+    }
     var b = el("b", null, mmdd(state.date) + " (" + dow(state.date) + ") " + (REGION_LABEL[state.region] || "") + " 작업 없음");
     kids(elTodayEmpty, [b, document.createTextNode(state.vendor !== "전체" ? "협력사를 바꿔 보세요." : "다른 날짜나 권역을 눌러 보세요.")]);
     elTodayEmpty.hidden = false;
@@ -807,7 +916,24 @@
   }
 
   function renderFoot() {
-    kids(elFoot, [document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신")]);
+    var out = [];
+    out.push(document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신"));
+    out.push(el("br"));
+    out.push(document.createTextNode("날씨·기온·풍속: "));
+    var a1 = el("a", null, "\uF8FF Weather");
+    a1.setAttribute("href", "https://developer.apple.com/weatherkit/data-source-attribution/");
+    a1.setAttribute("target", "_blank");
+    a1.setAttribute("rel", "noopener");
+    out.push(a1);
+    out.push(document.createTextNode(" (Apple WeatherKit) · 미세먼지: "));
+    var a2 = el("a", null, "AirKorea · 한국환경공단");
+    a2.setAttribute("href", "https://www.airkorea.or.kr/");
+    a2.setAttribute("target", "_blank");
+    a2.setAttribute("rel", "noopener");
+    out.push(a2);
+    out.push(el("br"));
+    out.push(document.createTextNode("작업중지 판정 기준: IOMS S.G.R 9항 — 한파 기온 -12℃ 이하 / 폭염 체감 35℃ 이상(경계 33℃~) / 강풍·태풍·호우·대설·해일·지진 특보 / 미세먼지 경보는 중지 아님(공지 3994·3946). 날씨 API가 특보를 제공하지 않아 특보 발령 여부는 표시하지 않으므로, 특보는 IOMS 공지·기상청에서 확인하세요."));
+    kids(elFoot, out);
   }
 
   function render() {
@@ -949,12 +1075,18 @@
     if (!t || !t.closest) return;
     var d = t.closest("[data-date]");
     var v = t.closest("[data-vendor]");
+    var w = t.closest("[data-wx]");
     if (d) {
       state.date = d.getAttribute("data-date");
       state.vendor = "전체";
+      state.wxOnly = false;
+      sessionSet("wxo", "0");
       sessionSet("dt", state.date);
     } else if (v) {
       state.vendor = v.getAttribute("data-vendor");
+    } else if (w) {
+      state.wxOnly = !state.wxOnly;
+      sessionSet("wxo", state.wxOnly ? "1" : "0");
     } else { return; }
     renderHeader();
     renderRegions();
