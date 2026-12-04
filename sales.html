@@ -146,14 +146,13 @@
     <div class="num act"><span class="k">총 금액</span><span class="v" id="vAmt">—</span><span class="s" id="vAmtSub">공사비(산재·고용제외)</span></div>
     <div class="num"><span class="k">건수</span><span class="v" id="vCnt">—</span><span class="s" id="vCntSub">정산 행</span></div>
     <div class="num"><span class="k">기간</span><span class="v" id="vPeriod">—</span><span class="s">매출년도·월</span></div>
-    <div class="num"><span class="k">담당</span><span class="v" id="vPerson">—</span><span class="s">6명 기준</span></div>
+    <div class="num"><span class="k">담당</span><span class="v" id="vPerson">—</span><span class="s">6명 · 중부지사</span></div>
   </section>
 
   <section class="card">
     <h2>필터 <span class="hint" id="filterHint">전체</span></h2>
     <div class="frow"><p class="flabel">연도</p><div class="chips" id="fYear"></div></div>
     <div class="frow"><p class="flabel">월</p><div class="chips" id="fMonth"></div></div>
-    <div class="frow"><p class="flabel">지사</p><div class="chips" id="fBranch"></div></div>
     <div class="frow"><p class="flabel">담당자</p><div class="chips scroll" id="fPerson"></div></div>
     <div class="frow"><p class="flabel">지역</p><div class="chips scroll" id="fRegion"></div></div>
     <div class="frow"><p class="flabel">협력사</p><div class="chips scroll" id="fVendor"></div></div>
@@ -187,7 +186,7 @@
   var PASS_HASH = "1529d75d";
 
   var DATA = null;
-  var state = { y: "전체", m: "전체", br: "전체", ch: "전체", reg: "전체", v: "전체", cls: "전체" };
+  var state = { y: "전체", m: "전체", ch: "전체", reg: "전체", v: "전체", cls: "전체" };
 
   function passHash(s) {
     var h = 0x811c9dc5;
@@ -223,11 +222,16 @@
 
   function rows() { return (DATA && DATA.rows) ? DATA.rows : []; }
 
+  /* 지사는 중부지사 단일 기준이라 필터 칩 대신 고정 표기 (수도권 데이터는 넣지 않음) */
+  function branchText() {
+    var b = DATA && DATA.branch ? DATA.branch : "중부";
+    return b + "지사(수도권 제외)";
+  }
+
   function filtered() {
     return rows().filter(function (r) {
       if (state.y !== "전체" && String(r.y) !== state.y) return false;
       if (state.m !== "전체" && String(r.m) !== state.m) return false;
-      if (state.br !== "전체" && r.br !== state.br) return false;
       if (state.ch !== "전체" && r.ch !== state.ch) return false;
       if (state.reg !== "전체" && r.reg !== state.reg) return false;
       if (state.v !== "전체" && r.v !== state.v) return false;
@@ -341,7 +345,6 @@
     var sel = [];
     if (state.y !== "전체") sel.push(state.y + "년");
     if (state.m !== "전체") sel.push(state.m + "월");
-    if (state.br !== "전체") sel.push(state.br);
     if (state.ch !== "전체") sel.push(state.ch);
     if (state.reg !== "전체") sel.push(state.reg);
     if (state.v !== "전체") sel.push(state.v);
@@ -349,11 +352,10 @@
     document.getElementById("filterHint").textContent = sel.length ? sel.join(" · ") : "전체";
 
     /* filters */
-    var years = [], months = [], branches = [], persons = [], regions = [], vendors = [], classes = [];
+    var years = [], months = [], persons = [], regions = [], vendors = [], classes = [];
     rows().forEach(function (r) {
       if (years.indexOf(String(r.y)) < 0) years.push(String(r.y));
       if (months.indexOf(String(r.m)) < 0) months.push(String(r.m));
-      if (branches.indexOf(r.br) < 0) branches.push(r.br);
       if (persons.indexOf(r.ch) < 0) persons.push(r.ch);
       if (regions.indexOf(r.reg) < 0) regions.push(r.reg);
       if (vendors.indexOf(r.v) < 0) vendors.push(r.v);
@@ -373,7 +375,6 @@
 
     chips(document.getElementById("fYear"), "y", years, function (v) { return v + "년"; });
     chips(document.getElementById("fMonth"), "m", months, function (v) { return v + "월"; });
-    chips(document.getElementById("fBranch"), "br", branches);
     chips(document.getElementById("fPerson"), "ch", persons);
     chips(document.getElementById("fRegion"), "reg", regions);
     chips(document.getElementById("fVendor"), "v", vendors);
@@ -392,10 +393,10 @@
     kids(document.getElementById("tRegion"), [table(aggBy(list, "reg"), "reg", "지역")]);
 
     document.getElementById("hdSub").textContent =
-      (DATA.source || "IOMS") + " · " + (DATA.period || "") + " · 금액기준 " + (DATA.basis || "");
+      (DATA.source || "IOMS") + " · " + (DATA.period || "") + " · " + branchText() + " · 금액기준 " + (DATA.basis || "");
     document.getElementById("foot").textContent =
-      "※ 금액은 IOMS 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 컬럼 기준입니다. 담당자 " +
-      ((DATA.persons || []).join("·")) + " 6명, 매체구분=광랜만 집계했습니다. 갱신 " + (DATA.updatedAt || "—");
+      "※ 금액은 IOMS 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 컬럼 기준입니다. " + branchText() + "만, 담당자 " +
+      (DATA.persons || []).length + "명(" + (DATA.persons || []).join("·") + "), 매체구분=광랜만 집계했습니다. 갱신 " + (DATA.updatedAt || "—");
   }
 
   function setStamp(stateCls, text) {
