@@ -396,7 +396,9 @@
       (DATA.source || "IOMS") + " · " + (DATA.period || "") + " · " + branchText() + " · 금액기준 " + (DATA.basis || "");
     document.getElementById("foot").textContent =
       "※ 금액은 IOMS 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 컬럼 기준입니다. " + branchText() + "만, 담당자 " +
-      (DATA.persons || []).length + "명(" + (DATA.persons || []).join("·") + "), 매체구분=광랜만 집계했습니다. 갱신 " + (DATA.updatedAt || "—");
+      (DATA.persons || []).length + "명(" + (DATA.persons || []).join("·") + "), 매체구분=광랜만 집계했습니다. " +
+      (DATA.excluded ? "담당자 6명 중 지사=수도권 " + DATA.excluded.n + "건(" + eok(DATA.excluded.amt) + "원)은 제외. " : "") +
+      "갱신 " + (DATA.updatedAt || "—");
   }
 
   function setStamp(stateCls, text) {
