@@ -399,7 +399,7 @@
   /* ── Firebase Realtime Database 실시간 연동 ── */
   var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
   var POLL_MS = 15000;
-  var LIVE = { online: false, busy: false, pending: false, err: "", note: "", sig: "", at: "", manualAt: 0 };
+  var LIVE = { online: false, busy: false, pending: false, err: "", note: "", sig: "", at: "", manualAt: 0, manualText: "" };
 
   /* 스냅샷의 권역 분류: region 코드(daegu/busan) → 팀명 → 공사명·주소 순으로 대구/부산 판별 */
   function snapRegion(j) {
@@ -843,7 +843,7 @@
     LIVE.note = s.summaryNote ? "IOMS " + String(s.summaryNote) : "";
     LIVE.at = s.updatedAt ? String(s.updatedAt) : "";
     /* 방금 ↻ 로 확인한 안내는 잠시 그대로 둔다 */
-    if (LIVE.manualAt && (new Date().getTime() - LIVE.manualAt) < 25000) LIVE.note = manualNote();
+    if (LIVE.manualAt && (new Date().getTime() - LIVE.manualAt) < 25000) LIVE.note = LIVE.manualText;
     LIVE.sig = signature();
     rebuildDates();
     return true;
@@ -880,8 +880,9 @@
         LIVE.online = true;
         LIVE.err = "";
         if (manual) {
-          LIVE.note = manualNote();
           LIVE.manualAt = new Date().getTime();
+          LIVE.manualText = manualNote();
+          LIVE.note = LIVE.manualText;
           setTimeout(function () { renderSync(); }, 6000);
         }
         render();
