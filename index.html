@@ -7,6 +7,12 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="description" content="광랜 작업현황 실시간 대시보드 (서부·중부·대구·부산)">
 <title>광랜 작업현황</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="광랜 대시보드">
+<meta name="theme-color" content="#1e293b">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
 <style>
   *,*::before,*::after{box-sizing:border-box}
   :root{
@@ -291,7 +297,7 @@
 <div class="wrap" id="wrap" hidden>
   <nav class="topnav" aria-label="화면 전환">
     <a href="./index.html" aria-current="page">📋 작업현황</a>
-    <a href="./sales.html">💰 정산현황</a>
+    <a onclick="event.preventDefault();location.href=this.href;" href="./sales.html">💰 정산현황</a>
   </nav>
 
   <header class="hd">
@@ -1300,6 +1306,14 @@
     try { gi.focus(); } catch (e) {}
   }
 })();
+</script>
+<script>
+/* PWA: 홈 화면 웹앱으로 설치 가능하게(캐시 없음, 실시간 데이터 그대로) */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  });
+}
 </script>
 </body>
 </html>
