@@ -535,6 +535,8 @@
   }
   function gateHide() {
     gateRemove();
+    var d = document.getElementById("deny");
+    if (d) d.hidden = true;
     var w = document.getElementById("wrap");
     if (w) w.hidden = false;
   }
