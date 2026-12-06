@@ -73,6 +73,10 @@
   button.stamp:active{transform:scale(.97)}
   button.stamp:hover{border-color:var(--ink2);color:var(--ink2)}
   button.stamp.busy .rf{display:inline-block;animation:spin .9s linear infinite}
+  .hd-tools{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .lockbtn{appearance:none;font-family:inherit;font-size:13px;line-height:1;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 9px;color:var(--sub);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
+  .lockbtn:hover{border-color:var(--ink2);color:var(--ink2)}
+  .lockbtn:active{transform:scale(.94)}
   @keyframes spin{to{transform:rotate(360deg)}}
   .stamp .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--run);margin-right:4px;vertical-align:1px}
   .stamp .dot.busy{background:var(--jungbu)}
@@ -297,7 +301,7 @@
 <div class="wrap" id="wrap" hidden>
   <nav class="topnav" aria-label="화면 전환">
     <a href="./index.html" aria-current="page">📋 작업현황</a>
-    <a onclick="event.preventDefault();location.href=this.href;" href="./sales.html">💰 정산현황</a>
+    <a onclick="event.preventDefault();location.href=this.href;" href="./sales.html" id="navSales">💰 정산현황</a>
   </nav>
 
   <header class="hd">
@@ -305,7 +309,10 @@
       <h1>광랜 작업현황</h1>
       <p class="hd-sub"><b id="hdDate">—</b> · <span id="hdScope">전체 권역</span></p>
     </div>
-    <button class="stamp" type="button" id="refreshBtn" title="지금 새로고침 (15초마다 자동 갱신)"><span class="dot" id="hdDot"></span><span id="hdStamp">IOMS</span><span class="rf">↻</span></button>
+    <div class="hd-tools">
+      <button class="lockbtn" type="button" id="lockBtn" title="잠금 · 비밀번호 다시 입력" aria-label="잠금">🔒</button>
+      <button class="stamp" type="button" id="refreshBtn" title="지금 새로고침 (15초마다 자동 갱신)"><span class="dot" id="hdDot"></span><span id="hdStamp">IOMS</span><span class="rf">↻</span></button>
+    </div>
   </header>
 
   <p class="sync" id="syncNote" hidden></p>
@@ -1246,9 +1253,11 @@
     if (document.visibilityState === "visible") refresh(false);
   });
 
-  /* ── 접속 잠금 ── */
-  var GATE_KEY = "gl_ok";
-  var PASS_HASH = "1529d75d";
+  /* ── 접속 잠금 · 비밀번호별 권한 ── */
+  var GATE_KEY = "gl_ok";      /* 기존 키: "1"이면 로그인 (기존 로그인은 full 로 호환) */
+  var ROLE_KEY = "gl_role";    /* "full" | "jobs" */
+  var PASS_FULL = "1529d75d";  /* 전체 권한 비밀번호 */
+  var PASS_JOBS = "1229d2a4";  /* 작업현황 전용 비밀번호 */
   function passHash(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) {
@@ -1257,7 +1266,23 @@
     }
     return (h >>> 0).toString(16);
   }
-  function gateOK() { try { return localStorage.getItem(GATE_KEY) === "1"; } catch (e) { return false; } }
+  function role() {
+    try {
+      if (localStorage.getItem(GATE_KEY) !== "1") return null;
+      return localStorage.getItem(ROLE_KEY) === "jobs" ? "jobs" : "full";
+    } catch (e) { return null; }
+  }
+  function saveRole(r) {
+    try { localStorage.setItem(GATE_KEY, "1"); localStorage.setItem(ROLE_KEY, r); } catch (e) {}
+  }
+  function lockNow() {
+    try { localStorage.removeItem(GATE_KEY); localStorage.removeItem(ROLE_KEY); } catch (e) {}
+    try { location.reload(); } catch (e) { location.href = "./index.html"; }
+  }
+  function applyRole(r) {
+    var s = document.getElementById("navSales");
+    if (s) s.hidden = (r === "jobs");
+  }
   function gateHide() {
     var g = document.getElementById("gate");
     if (g && g.parentNode) g.parentNode.removeChild(g);
@@ -1275,7 +1300,12 @@
     setInterval(function () { refresh(false); }, POLL_MS);
   }
 
-  if (gateOK()) {
+  var lockBtn = document.getElementById("lockBtn");
+  if (lockBtn) lockBtn.addEventListener("click", lockNow);
+
+  var r0 = role();
+  if (r0) {
+    applyRole(r0);
     gateHide();
     boot();
   } else {
@@ -1284,8 +1314,11 @@
     var ge = document.getElementById("gateErr");
     var tryOpen = function () {
       var v = String(gi.value || "").replace(/\s+/g, "");
-      if (passHash(v) === PASS_HASH) {
-        try { localStorage.setItem(GATE_KEY, "1"); } catch (e) {}
+      var h = passHash(v);
+      if (h === PASS_FULL || h === PASS_JOBS) {
+        var r = (h === PASS_JOBS) ? "jobs" : "full";
+        saveRole(r);
+        applyRole(r);
         gi.value = "";
         gateHide();
         boot();
