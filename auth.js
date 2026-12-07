@@ -2,12 +2,12 @@
  *
  * 계정
  *   admin   / 1120 : 관리자 — 작업현황 전체 권역 + 정산현황 전체
- *   myungin / 1234 : 명인정보통신 — 작업현황 서부 전체 + 정산현황 명인정보통신만
+ *   myungin / 0101 : 명인정보통신 — 작업현황 서부 전체 + 정산현황 명인정보통신만
  *   hananet / 1234 : 하나넷       — 작업현황 서부 전체 + 정산현황 하나넷만
  *   viewer  / 1123 : 작업현황 전용(기존 호환) — 정산현황 없음
  *
  * 기존 사용 습관 호환: 아이디를 비우고 비밀번호만 넣어도 1120(관리자)·1123(작업현황 전용)은 열린다.
- * 1234는 myungin·hananet 두 계정이 함께 쓰므로 아이디가 필요하다.
+ * 1234는 하나넷 전용이지만 기존 습관대로 아이디를 함께 넣어야 한다.
  */
 (function (w) {
   "use strict";
@@ -28,13 +28,13 @@
 
   var ACCOUNTS = {
     admin:   { h: "1529d75d", label: "관리자",        role: "full",   region: null,   vendors: null },
-    myungin: { h: "fdc422fd", label: "명인정보통신",  role: "vendor", region: "서부", vendors: ["명인정보통신"] },
+    myungin: { h: "d718a29d", label: "명인정보통신",  role: "vendor", region: "서부", vendors: ["명인정보통신"] },
     hananet: { h: "fdc422fd", label: "하나넷",        role: "vendor", region: "서부", vendors: ["하나넷(서부)", "하나넷서부", "하나넷"] },
     viewer:  { h: "1229d2a4", label: "작업현황 전용", role: "jobs",   region: null,   vendors: null }
   };
   var H_ADMIN = ACCOUNTS.admin.h;   /* 1120 */
   var H_JOBS = ACCOUNTS.viewer.h;   /* 1123 */
-  var H_SHARED = ACCOUNTS.myungin.h; /* 1234 — 아이디 없이는 어느 협력사인지 알 수 없음 */
+  var H_HANANET = ACCOUNTS.hananet.h; /* 1234 — 하나넷 전용(아이디 없이 쓰지 않음, 기존 습관 유지) */
 
   function norm(s) { return String(s == null ? "" : s).replace(/\s+/g, "").toLowerCase(); }
 
@@ -89,7 +89,7 @@
       var hp = passHash(p);
       if (hp === H_JOBS) key = "viewer";
       else if (hp === H_ADMIN) key = "admin";
-      else if (hp === H_SHARED) return { ok: false, msg: "아이디를 함께 입력해 주세요 (myungin · hananet)" };
+      else if (hp === H_HANANET) return { ok: false, msg: "아이디를 함께 입력해 주세요 (hananet)" };
       else return { ok: false, msg: "아이디와 비밀번호를 입력해 주세요" };
     }
 
