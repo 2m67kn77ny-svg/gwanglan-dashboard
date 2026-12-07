@@ -189,7 +189,7 @@
   </header>
 
   <section class="banner" aria-label="요약">
-    <span class="k">총 정산금액</span>
+    <span class="k" id="vAmtK">총 정산금액</span>
     <span class="v" id="vAmt">—</span>
     <span class="n" id="vCnt"></span>
     <p class="sub" id="vSub"></p>
@@ -241,6 +241,16 @@
 
   /* 화면 표기용 협력사명: "하나넷(서부)" → "하나넷" */
   function vLabel(v) { return String(v == null ? "" : v).replace(/\s*\([^)]*\)\s*$/, ""); }
+
+  /* 금액 기준: 관리자 = 공사비(산재.고용제외) / 협력사 = 총계(산재·고용 포함, totalAmount) */
+  function money(r) {
+    if (SCOPE_V && r && r.totalAmount != null) return r.totalAmount;
+    return (r && r.amt) || 0;
+  }
+  function basisLabel() {
+    if (SCOPE_V) return (DATA && DATA.basisTotal) || "총계(산재·고용 포함)";
+    return (DATA && DATA.basis) || "공사비(산재.고용제외)";
+  }
 
   function lockNow() {
     try { LGAuth.logout(); } catch (e) {}
@@ -294,7 +304,7 @@
 
   function sum(list) {
     var n = 0, amt = 0;
-    list.forEach(function (r) { n += r.n; amt += r.amt; });
+    list.forEach(function (r) { n += r.n; amt += money(r); });
     return { n: n, amt: amt };
   }
 
@@ -303,7 +313,7 @@
     list.forEach(function (r) {
       var k = r[key] == null ? "" : String(r[key]);
       if (!map[k]) { map[k] = { k: k, n: 0, amt: 0 }; order.push(k); }
-      map[k].n += r.n; map[k].amt += r.amt;
+      map[k].n += r.n; map[k].amt += money(r);
     });
     return order.map(function (k) { return map[k]; }).sort(function (a, b) { return b.amt - a.amt; });
   }
@@ -393,7 +403,7 @@
     list.forEach(function (r) {
       var k = String(r.__key);
       if (map[k] == null) map[k] = 0;
-      map[k] += r.amt;
+      map[k] += money(r);
     });
     var max = 0;
     labels.forEach(function (l) { max = Math.max(max, map[l] || 0); });
@@ -416,6 +426,7 @@
 
     /* 요약 배너 */
     document.getElementById("vAmt").textContent = eok(tot.amt) + "원";
+    document.getElementById("vAmtK").textContent = SCOPE_V ? "총 정산금액(총계 기준)" : "총 정산금액";
     document.getElementById("vCnt").textContent = "· " + won(tot.n) + "건";    document.getElementById("vSub").textContent = won(tot.amt) + "원 · " + (DATA.period || "") + " · " + branchText();
 
     var sel = [];
@@ -441,7 +452,7 @@
     months.sort(function (a, b) { return (+a) - (+b); });
     var amtOf = function (key) {
       var m = {};
-      rows().forEach(function (r) { var k = String(r[key]); m[k] = (m[k] || 0) + r.amt; });
+      rows().forEach(function (r) { var k = String(r[key]); m[k] = (m[k] || 0) + money(r); });
       return function (x) { return -(m[String(x)] || 0); };
     };
     regions.sort(function (a, b) { return amtOf("reg")(a) - amtOf("reg")(b); });
@@ -462,7 +473,7 @@
     bars(document.getElementById("chartYear"), yList, years);
     var mList = list.map(function (r) { r.__key = String(r.m); return r; }).slice();
     bars(document.getElementById("chartMonth"), mList, months);
-    document.getElementById("yHint").textContent = DATA.basis || "";
+    document.getElementById("yHint").textContent = basisLabel();
 
     /* 표 */
     kids(document.getElementById("tPerson"), [table(aggBy(list, "ch"), "담당자")]);
@@ -471,11 +482,13 @@
     kids(document.getElementById("tRegion"), [table(aggBy(list, "reg"), "지역")]);
 
     document.getElementById("hdSub").textContent =
-      "IOMS 하도급정산내역(운.광) · 매체구분 광랜" + (SCOPE_V && ACCT ? " · " + ACCT.label + " 정산만" : "");
+      "IOMS 하도급정산내역(운.광) · 매체구분 광랜" +
+      (SCOPE_V && ACCT ? " · " + ACCT.label + " 정산만" : "") +
+      " · 금액 기준 " + basisLabel();
     var uniqCh = [];
     rows().forEach(function (r) { if (uniqCh.indexOf(r.ch) < 0) uniqCh.push(r.ch); });
     document.getElementById("foot").textContent =
-      "금액 기준 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 · 담당자 " +
+      "금액 기준 「" + basisLabel() + "」 · 담당자 " +
       uniqCh.length + "명" +
       (DATA.excluded && !SCOPE_V ? " · 수도권 " + DATA.excluded.n + "건(" + eok(DATA.excluded.amt) + "원) 제외" : "") +
       " · 갱신 " + (DATA.updatedAt || "—");
@@ -573,7 +586,7 @@
   function exportPack() {
     var list = filtered().slice().sort(function (a, b) {
       return (a.y - b.y) || (a.m - b.m) ||
-        String(a.ch || "").localeCompare(String(b.ch || ""), "ko") || (b.amt - a.amt);
+        String(a.ch || "").localeCompare(String(b.ch || ""), "ko") || (money(b) - money(a));
     });
     var tot = sum(list);
     var br = (DATA && DATA.branch) || "";
@@ -581,7 +594,7 @@
     list.forEach(function (r) {
       aoa.push([
         r.y, r.m, r.br || br, r.ch || "", r.cls || "", r.reg || "", r.v || "",
-        r.n, r.amt
+        r.n, money(r)
       ]);
     });
     aoa.push(["합계", "", "", "", "", "", "", tot.n, tot.amt]);
@@ -603,7 +616,7 @@
       ["조회 조건", filterText()],
       ["지사", (DATA && DATA.branch ? DATA.branch : "중부") + "지사(수도권 제외)"],
       ["기간", (DATA && DATA.period) || ""],
-      ["금액 기준", (DATA && DATA.basis) || "공사비(산재.고용제외)"],
+      ["금액 기준", basisLabel()],
       ["건수", pack.tot.n],
       ["금액(원)", pack.tot.amt],
       ["데이터 갱신", (DATA && DATA.updatedAt) || ""],
