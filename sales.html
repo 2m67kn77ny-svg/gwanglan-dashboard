@@ -96,6 +96,15 @@
   .reset:active{transform:scale(.97)}
   @media(max-width:619px){ .reset{grid-column:1 / -1} }
 
+  /* 엑셀 내보내기 */
+  .card h2 .h2t{display:flex;align-items:baseline;gap:7px;min-width:0}
+  .card h2 .h2t .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
+  @media(min-width:620px){ .card h2 .h2t .hint{max-width:none} }
+  .xbtn{flex:0 0 auto;appearance:none;font-family:inherit;font-size:12px;font-weight:800;line-height:1;color:var(--acc);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:7px 11px;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
+  .xbtn:hover{border-color:var(--acc)}
+  .xbtn:active{transform:scale(.95)}
+  .xbtn[disabled]{opacity:.55;cursor:default;transform:none}
+
   /* 차트 */
   .bars{display:flex;align-items:flex-end;gap:5px;height:92px;padding:0}
   .bars + .bars{margin-top:6px;border-top:1px dashed var(--line2);padding-top:9px}
@@ -196,7 +205,7 @@
   </section>
 
   <section class="card" aria-label="필터">
-    <h2>조회 조건 <span class="hint" id="filterHint">전체</span></h2>
+    <h2><span class="h2t">조회 조건 <span class="hint" id="filterHint">전체</span></span><button class="xbtn" id="btnXlsx" type="button" title="지금 조건의 정산 데이터를 엑셀로 저장">📥 엑셀</button></h2>
     <div class="years" id="fYear"></div>
     <div class="fgrid">
       <label class="fld"><span>월</span><select id="sMonth"></select></label>
@@ -512,6 +521,166 @@
     render();
   }
 
+  /* ── 엑셀 내보내기 ─────────────────────────────────────── */
+  var XLSX_CDNS = [
+    "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
+    "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"
+  ];
+  var xlsxPromise = null;
+
+  /* SheetJS는 버튼을 처음 누를 때만 불러온다(초기 로딩을 늦지 않게). 실패하면 CSV로 대신 저장 */
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxPromise) return xlsxPromise;
+    xlsxPromise = new Promise(function (resolve, reject) {
+      var i = 0, done = false;
+      function finish(ok) {
+        if (done) return;
+        done = true;
+        if (ok) resolve(window.XLSX);
+        else { xlsxPromise = null; reject(new Error("xlsx_cdn")); }
+      }
+      function next() {
+        if (i >= XLSX_CDNS.length) { finish(false); return; }
+        var s = document.createElement("script");
+        s.src = XLSX_CDNS[i++];
+        s.async = true;
+        s.onload = function () { if (window.XLSX) finish(true); else next(); };
+        s.onerror = function () { if (s.parentNode) s.parentNode.removeChild(s); next(); };
+        document.head.appendChild(s);
+      }
+      setTimeout(function () { if (!window.XLSX) finish(false); }, 15000);
+      next();
+    });
+    return xlsxPromise;
+  }
+
+  var XCOLS = [
+    { k: "y", h: "연도" }, { k: "m", h: "월" }, { k: "br", h: "지사" },
+    { k: "ch", h: "담당자" }, { k: "cls", h: "구분" }, { k: "reg", h: "지역" },
+    { k: "v", h: "협력사" }, { k: "n", h: "건수" }, { k: "amt", h: "금액(원)" }
+  ];
+
+  function filterText() {
+    var sel = [];
+    if (state.y !== EMPTY) sel.push(state.y + "년");
+    if (state.m !== EMPTY) sel.push(state.m + "월");
+    if (state.ch !== EMPTY) sel.push(state.ch);
+    if (state.reg !== EMPTY) sel.push(state.reg);
+    if (state.v !== EMPTY) sel.push(state.v);
+    if (state.cls !== EMPTY) sel.push(state.cls);
+    return sel.length ? sel.join(" · ") : "전체";
+  }
+
+  function exportName(ext) {
+    var y = state.y === EMPTY ? "전체" : state.y;
+    var parts = [];
+    if (state.m !== EMPTY) parts.push(state.m + "월");
+    if (state.ch !== EMPTY) parts.push(state.ch);
+    if (state.reg !== EMPTY) parts.push(state.reg);
+    if (state.v !== EMPTY) parts.push(state.v);
+    if (state.cls !== EMPTY) parts.push(state.cls);
+    var base = "광랜_정산현황_" + y + "_" + (parts.length ? parts.join("-") : "전체");
+    return base.replace(/[\\\/:*?"<>|\s]+/g, "").slice(0, 110) + ext;
+  }
+
+  function exportPack() {
+    var list = filtered().slice().sort(function (a, b) {
+      return (a.y - b.y) || (a.m - b.m) ||
+        String(a.ch || "").localeCompare(String(b.ch || ""), "ko") || (b.amt - a.amt);
+    });
+    var tot = sum(list);
+    var br = (DATA && DATA.branch) || "";
+    var aoa = [XCOLS.map(function (c) { return c.h; })];
+    list.forEach(function (r) {
+      aoa.push([
+        r.y, r.m, r.br || br, r.ch || "", r.cls || "", r.reg || "", r.v || "",
+        r.n, r.amt
+      ]);
+    });
+    aoa.push(["합계", "", "", "", "", "", "", tot.n, tot.amt]);
+    return { list: list, tot: tot, aoa: aoa };
+  }
+
+  function saveXlsx(X, pack) {
+    var ws = X.utils.aoa_to_sheet(pack.aoa);
+    var last = pack.aoa.length;
+    ws["!cols"] = [{ wch: 7 }, { wch: 5 }, { wch: 7 }, { wch: 10 }, { wch: 26 }, { wch: 9 }, { wch: 15 }, { wch: 7 }, { wch: 15 }];
+    if (last > 2) ws["!autofilter"] = { ref: "A1:I" + (last - 1) };
+    ws["!freeze"] = "A2";
+    for (var r = 2; r <= last; r++) {
+      var cN = ws["H" + r]; if (cN) cN.z = "#,##0";
+      var cA = ws["I" + r]; if (cA) cA.z = "#,##0";
+    }
+    var meta = [
+      ["광랜 정산현황", "IOMS 하도급정산내역(운.광) · 매체구분 광랜"],
+      ["조회 조건", filterText()],
+      ["지사", (DATA && DATA.branch ? DATA.branch : "중부") + "지사(수도권 제외)"],
+      ["기간", (DATA && DATA.period) || ""],
+      ["금액 기준", (DATA && DATA.basis) || "공사비(산재.고용제외)"],
+      ["건수", pack.tot.n],
+      ["금액(원)", pack.tot.amt],
+      ["데이터 갱신", (DATA && DATA.updatedAt) || ""],
+      ["내보낸 시각", new Date().toLocaleString("ko-KR")]
+    ];
+    var ws2 = X.utils.aoa_to_sheet(meta);
+    ws2["!cols"] = [{ wch: 12 }, { wch: 48 }];
+    if (ws2["B7"]) ws2["B7"].z = "#,##0";
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, "정산현황");
+    X.utils.book_append_sheet(wb, ws2, "조회조건");
+    X.writeFile(wb, exportName(".xlsx"));
+  }
+
+  function saveCsv(pack) {
+    function q(v) {
+      v = (v == null) ? "" : String(v);
+      return /[",\n\r]/.test(v) ? "\"" + v.replace(/"/g, "\"\"") + "\"" : v;
+    }
+    var lines = pack.aoa.map(function (row) { return row.map(q).join(","); });
+    var blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = exportName(".csv");
+    document.body.appendChild(a);
+    a.click();
+    if (a.parentNode) a.parentNode.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  function btnLabel(btn, txt, ms) {
+    if (ms) {
+      btn.textContent = txt;
+      setTimeout(function () { btn.textContent = "📥 엑셀"; btn.disabled = false; }, ms);
+    } else {
+      btn.textContent = txt;
+    }
+  }
+
+  function exportNow() {
+    var btn = document.getElementById("btnXlsx");
+    if (!btn || btn.disabled) return;
+    var pack = exportPack();
+    if (!pack.list.length) { btnLabel(btn, "내보낼 데이터 없음", 2200); return; }
+    btn.disabled = true;
+    btnLabel(btn, "⏳ 준비 중");
+    loadXLSX().then(function (X) {
+      btnLabel(btn, "⏳ 저장 중");
+      try {
+        saveXlsx(X, pack);
+        btn.textContent = "📥 엑셀";
+        btn.disabled = false;
+      } catch (e) {
+        saveCsv(pack);
+        btnLabel(btn, "📥 CSV 저장됨", 3000);
+      }
+    }).catch(function () {
+      saveCsv(pack);
+      btnLabel(btn, "📥 CSV 저장됨", 3000);
+    });
+  }
+
   function boot() {
     ["sMonth", "sPerson", "sRegion", "sVendor", "sCls"].forEach(function (id) {
       document.getElementById(id).addEventListener("change", function () {
@@ -521,6 +690,7 @@
       });
     });
     document.getElementById("fReset").addEventListener("click", resetAll);
+    document.getElementById("btnXlsx").addEventListener("click", exportNow);
     fetchData();
     document.getElementById("btnRefresh").addEventListener("click", fetchData);
     document.addEventListener("visibilitychange", function () {
