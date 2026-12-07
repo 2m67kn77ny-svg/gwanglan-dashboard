@@ -288,6 +288,7 @@
   .gate-in{width:100%;appearance:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px;font-weight:700;letter-spacing:.35em;text-align:center;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 10px 12px 14px;outline:none;transition:border-color .13s,box-shadow .13s}
   .gate-in:focus{border-color:var(--seobu);box-shadow:var(--ring)}
   .gate-in.bad{border-color:var(--stop);box-shadow:0 0 0 3px var(--stop-bg)}
+  .gate-in.id{font-family:'Pretendard',-apple-system,system-ui,sans-serif;font-size:15px;font-weight:700;letter-spacing:0;text-align:left;padding:11px 12px;margin-bottom:7px}
   .gate-btn{width:100%;margin-top:10px;appearance:none;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:800;padding:12px;background:var(--ink);color:var(--card);-webkit-tap-highlight-color:transparent}
   @media (prefers-color-scheme:dark){ .gate-btn{background:var(--seobu);color:#08111f} }
   .gate-btn:active{transform:scale(.99)}
@@ -310,11 +311,12 @@
 <div class="gate" id="gate">
   <div class="gate-card">
     <h2>광랜 작업현황</h2>
-    <p class="gate-sub">비밀번호를 입력하면 열립니다</p>
+    <p class="gate-sub">아이디와 비밀번호를 입력하면 열립니다</p>
+    <input class="gate-in id" id="gateId" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" placeholder="아이디" aria-label="아이디">
     <input class="gate-in" id="gateInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="••••" aria-label="비밀번호">
-    <button class="gate-btn" id="gateBtn" type="button">열기</button>
+    <button class="gate-btn" id="gateBtn" type="button">로그인</button>
     <p class="gate-err" id="gateErr" role="status" aria-live="polite"></p>
-    <p class="gate-foot">IOMS 일일작업관리</p>
+    <p class="gate-foot">IOMS 일일작업관리 · 관리자 admin · 협력사 myungin · hananet</p>
   </div>
 </div>
 
@@ -398,6 +400,7 @@
   <p class="foot" id="foot"></p>
 </div>
 
+<script src="./auth.js"></script>
 <script>
 (function () {
   "use strict";
@@ -472,6 +475,10 @@
   var REGION_CHIP = { "전체":"전체", "서부":"서부", "중부":"중부", "대구":"대구", "부산":"부산" };
   var REGION_LABEL = { "전체":"전체", "서부":"서부", "중부":"중부", "대구":"대구·경북", "부산":"부산·경남" };
   var WEEKDAY = ["일","월","화","수","목","금","토"];
+
+  /* ── 계정 권한 (auth.js 공용) ── */
+  var ACCT = null;         /* 로그인 계정 {id,label,role,region,vendors} */
+  var SCOPE_REGION = "";   /* 협력사 계정은 볼 수 있는 권역이 하나로 고정된다(서부) */
 
   /* ── Firebase Realtime Database 실시간 연동 ── */
   var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
@@ -688,7 +695,9 @@
 
   function renderHeader() {
     elHdDate.textContent = mmdd(state.date) + " (" + dow(state.date) + ")";
-    elHdScope.textContent = state.region === "전체" ? "서부·중부·대구·부산 광랜" : REGION_LABEL[state.region] + " 광랜";
+    elHdScope.textContent = state.region === "전체"
+      ? "서부·중부·대구·부산 광랜"
+      : REGION_LABEL[state.region] + " 광랜" + (ACCT && ACCT.role === "vendor" ? " · " + ACCT.label + " 계정" : "");
     var m = DATE_META[state.date];
     elHdStamp.textContent = m ? (m.updatedAt ? "IOMS " + m.updatedAt : "IOMS —") : "IOMS";
   }
@@ -710,7 +719,8 @@
   }
 
   function renderRegions() {
-    kids(elRegion, REGIONS.map(function (r) {
+    var regions = SCOPE_REGION ? [SCOPE_REGION] : REGIONS;
+    kids(elRegion, regions.map(function (r) {
       var n = 0;
       for (var i = 0; i < JOBS.length; i++) {
         if (JOBS[i].d === state.date && (r === "전체" || JOBS[i].r === r)) n++;
@@ -1375,6 +1385,7 @@
     var t = e.target;
     var b = t && t.closest ? t.closest("[data-region]") : null;
     if (!b) return;
+    if (SCOPE_REGION) return;   /* 협력사 계정: 권역 고정 */
     state.region = b.getAttribute("data-region");
     state.vendor = "전체";
     state.status = "all";
@@ -1457,35 +1468,24 @@
     if (document.visibilityState === "visible") refresh(false);
   });
 
-  /* ── 접속 잠금 · 비밀번호별 권한 ── */
-  var GATE_KEY = "gl_ok";      /* 기존 키: "1"이면 로그인 (기존 로그인은 full 로 호환) */
-  var ROLE_KEY = "gl_role";    /* "full" | "jobs" */
-  var PASS_FULL = "1529d75d";  /* 전체 권한 비밀번호 */
-  var PASS_JOBS = "1229d2a4";  /* 작업현황 전용 비밀번호 */
-  function passHash(s) {
-    var h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619);
-    }
-    return (h >>> 0).toString(16);
-  }
-  function role() {
-    try {
-      if (localStorage.getItem(GATE_KEY) !== "1") return null;
-      return localStorage.getItem(ROLE_KEY) === "jobs" ? "jobs" : "full";
-    } catch (e) { return null; }
-  }
-  function saveRole(r) {
-    try { localStorage.setItem(GATE_KEY, "1"); localStorage.setItem(ROLE_KEY, r); } catch (e) {}
-  }
+  /* ── 접속 잠금 · 계정별 권한 (auth.js 공용) ── */
   function lockNow() {
-    try { localStorage.removeItem(GATE_KEY); localStorage.removeItem(ROLE_KEY); } catch (e) {}
+    try { LGAuth.logout(); } catch (e) {}
     try { location.reload(); } catch (e) { location.href = "./index.html"; }
   }
-  function applyRole(r) {
+  function applyAccount(a) {
+    ACCT = a || null;
+    SCOPE_REGION = (a && a.region) ? a.region : "";
+    if (SCOPE_REGION && REGIONS.indexOf(SCOPE_REGION) >= 0) state.region = SCOPE_REGION;
     var s = document.getElementById("navSales");
-    if (s) s.hidden = (r === "jobs");
+    if (s) s.hidden = !!a && a.role === "jobs";
+    var lb = document.getElementById("lockBtn");
+    if (lb) {
+      var who = a ? a.label : "";
+      lb.textContent = who ? "🔒 " + who : "🔒";
+      lb.title = who ? who + " 계정 · 누르면 로그아웃(계정 전환)" : "잠금";
+      lb.setAttribute("aria-label", who ? who + " 계정 · 로그아웃" : "잠금");
+    }
   }
   function gateHide() {
     var g = document.getElementById("gate");
@@ -1507,40 +1507,45 @@
   var lockBtn = document.getElementById("lockBtn");
   if (lockBtn) lockBtn.addEventListener("click", lockNow);
 
-  var r0 = role();
-  if (r0) {
-    applyRole(r0);
+  var a0 = LGAuth.session();
+  if (a0) {
+    applyAccount(a0);
     gateHide();
     boot();
   } else {
-    var gi = document.getElementById("gateInput");
-    var gb = document.getElementById("gateBtn");
-    var ge = document.getElementById("gateErr");
-    var tryOpen = function () {
-      var v = String(gi.value || "").replace(/\s+/g, "");
-      var h = passHash(v);
-      if (h === PASS_FULL || h === PASS_JOBS) {
-        var r = (h === PASS_JOBS) ? "jobs" : "full";
-        saveRole(r);
-        applyRole(r);
-        gi.value = "";
+    (function () {
+      var gi = document.getElementById("gateId");
+      var gp = document.getElementById("gateInput");
+      var gb = document.getElementById("gateBtn");
+      var ge = document.getElementById("gateErr");
+      if (!gp || !gb || !ge) return;
+      var tryOpen = function () {
+        var r = LGAuth.login(gi ? gi.value : "", gp.value);
+        if (!r.ok) {
+          ge.textContent = r.msg;
+          gp.className = "gate-in bad";
+          try { (String(gp.value || "") ? gp : (gi || gp)).focus(); } catch (e) {}
+          return;
+        }
+        gp.value = "";
+        if (gi) gi.value = "";
         gateHide();
+        applyAccount(r.account);
         boot();
-        return;
-      }
-      ge.textContent = v ? "비밀번호가 맞지 않습니다" : "비밀번호를 입력해 주세요";
-      gi.className = "gate-in bad";
-      try { gi.focus(); } catch (e) {}
-    };
-    gb.addEventListener("click", tryOpen);
-    gi.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); tryOpen(); }
-    });
-    gi.addEventListener("input", function () {
-      gi.className = "gate-in";
-      if (ge.textContent) ge.textContent = "";
-    });
-    try { gi.focus(); } catch (e) {}
+      };
+      gb.addEventListener("click", tryOpen);
+      [gi, gp].forEach(function (f) {
+        if (!f) return;
+        f.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); tryOpen(); }
+        });
+        f.addEventListener("input", function () {
+          gp.className = "gate-in";
+          if (ge.textContent) ge.textContent = "";
+        });
+      });
+      try { (gi && !gi.value ? gi : gp).focus(); } catch (e) {}
+    })();
   }
 })();
 </script>

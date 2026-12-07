@@ -143,6 +143,7 @@
   .gate-in{width:100%;appearance:none;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:22px;font-weight:700;letter-spacing:.35em;text-align:center;color:var(--ink);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px 10px 12px 14px;outline:none;transition:border-color .13s,box-shadow .13s}
   .gate-in:focus{border-color:var(--acc);box-shadow:var(--ring)}
   .gate-in.bad{border-color:var(--stop);box-shadow:0 0 0 3px var(--stop-bg)}
+  .gate-in.id{font-family:'Pretendard',-apple-system,system-ui,sans-serif;font-size:15px;font-weight:700;letter-spacing:0;text-align:left;padding:11px 12px;margin-bottom:7px}
   .gate-btn{width:100%;margin-top:10px;appearance:none;border:0;border-radius:12px;cursor:pointer;font-family:inherit;font-size:14px;font-weight:800;padding:12px;background:var(--ink);color:var(--card);-webkit-tap-highlight-color:transparent}
   @media (prefers-color-scheme:dark){ .gate-btn{background:var(--acc);color:#08111f} }
   .gate-btn:active{transform:scale(.99)}
@@ -158,23 +159,13 @@
 <div class="gate" id="gate">
   <div class="gate-card">
     <h2>광랜 정산현황</h2>
-    <p class="gate-sub">비밀번호를 입력하면 열립니다</p>
+    <p class="gate-sub" id="gateSub">아이디와 비밀번호를 입력하면 열립니다</p>
+    <input class="gate-in id" id="gateId" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="24" placeholder="아이디" aria-label="아이디">
     <input class="gate-in" id="gateInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="••••" aria-label="비밀번호">
-    <button class="gate-btn" id="gateBtn" type="button">열기</button>
+    <button class="gate-btn" id="gateBtn" type="button">로그인</button>
     <p class="gate-err" id="gateErr" role="status" aria-live="polite"></p>
     <a class="gate-link" href="./index.html">📋 작업현황으로 돌아가기</a>
     <p class="gate-foot">IOMS 하도급정산내역(운.광)</p>
-  </div>
-</div>
-
-<div class="gate" id="deny" hidden>
-  <div class="gate-card">
-    <h2>정산현황 열람 권한이 없습니다</h2>
-    <p class="gate-sub">전체 권한 비밀번호가 필요합니다</p>
-    <input class="gate-in" id="denyInput" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="••••" aria-label="비밀번호">
-    <button class="gate-btn" id="denyBtn" type="button">열기</button>
-    <p class="gate-err" id="denyErr" role="status" aria-live="polite"></p>
-    <a class="gate-link" href="./index.html">📋 작업현황으로 돌아가기</a>
   </div>
 </div>
 
@@ -233,39 +224,26 @@
   <p class="foot" id="foot"></p>
 </div>
 
+<script src="./auth.js"></script>
 <script>
 (function () {
   "use strict";
 
   var RTDB = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
-  var GATE_KEY = "gl_ok";      /* 기존 키: "1"이면 로그인 (기존 로그인은 full 로 호환) */
-  var ROLE_KEY = "gl_role";    /* "full" | "jobs" */
-  var PASS_FULL = "1529d75d";  /* 전체 권한 비밀번호 */
-  var PASS_JOBS = "1229d2a4";  /* 작업현황 전용 비밀번호 */
   var EMPTY = "전체";
+
+  /* ── 계정 권한 (auth.js 공용) · 협력사 계정은 자기 협력사 정산만 본다 ── */
+  var ACCT = null;    /* {id,label,role,region,vendors} */
+  var SCOPE_V = null; /* null=전체 협력사, 배열=볼 수 있는 협력사명 */
 
   var DATA = null;
   var state = { y: EMPTY, m: EMPTY, ch: EMPTY, reg: EMPTY, v: EMPTY, cls: EMPTY };
 
-  function passHash(s) {
-    var h = 0x811c9dc5;
-    for (var i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619);
-    }
-    return (h >>> 0).toString(16);
-  }
-  function role() {
-    try {
-      if (localStorage.getItem(GATE_KEY) !== "1") return null;
-      return localStorage.getItem(ROLE_KEY) === "jobs" ? "jobs" : "full";
-    } catch (e) { return null; }
-  }
-  function saveRole(r) {
-    try { localStorage.setItem(GATE_KEY, "1"); localStorage.setItem(ROLE_KEY, r); } catch (e) {}
-  }
+  /* 화면 표기용 협력사명: "하나넷(서부)" → "하나넷" */
+  function vLabel(v) { return String(v == null ? "" : v).replace(/\s*\([^)]*\)\s*$/, ""); }
+
   function lockNow() {
-    try { localStorage.removeItem(GATE_KEY); localStorage.removeItem(ROLE_KEY); } catch (e) {}
+    try { LGAuth.logout(); } catch (e) {}
     try { location.reload(); } catch (e) { location.href = "./sales.html"; }
   }
 
@@ -291,7 +269,11 @@
   }
   function pct(a, b) { return b ? (a / b * 100) : 0; }
 
-  function rows() { return (DATA && DATA.rows) ? DATA.rows : []; }
+  function rows() {
+    var all = (DATA && DATA.rows) ? DATA.rows : [];
+    if (!SCOPE_V) return all;
+    return all.filter(function (r) { return LGAuth.vendorAllowed(r.v, SCOPE_V); });
+  }
 
   function branchText() {
     var b = DATA && DATA.branch ? DATA.branch : "중부";
@@ -304,7 +286,7 @@
       if (state.m !== EMPTY && String(r.m) !== state.m) return false;
       if (state.ch !== EMPTY && r.ch !== state.ch) return false;
       if (state.reg !== EMPTY && r.reg !== state.reg) return false;
-      if (state.v !== EMPTY && r.v !== state.v) return false;
+      if (!SCOPE_V && state.v !== EMPTY && r.v !== state.v) return false;
       if (state.cls !== EMPTY && r.cls !== state.cls) return false;
       return true;
     });
@@ -344,17 +326,18 @@
     kids(host, nodes);
   }
 
-  function fillSelect(id, key, values, fmt) {
+  function fillSelect(id, key, values, fmt, locked) {
     var s = document.getElementById(id);
     var cur = state[key];
-    var opts = [EMPTY].concat(values.map(String));
-    if (opts.indexOf(cur) < 0) { state[key] = EMPTY; cur = EMPTY; }
+    var opts = locked ? [cur] : [EMPTY].concat(values.map(String));
+    if (opts.indexOf(cur) < 0) { state[key] = locked ? opts[0] : EMPTY; cur = state[key]; }
     kids(s, opts.map(function (v) {
       var o = el("option", null, v === EMPTY ? "전체" : (fmt ? fmt(v) : v));
       o.value = v;
       return o;
     }));
     s.value = cur;
+    s.disabled = !!locked;
   }
 
   function table(list, label) {
@@ -440,7 +423,7 @@
     if (state.m !== EMPTY) sel.push(state.m + "월");
     if (state.ch !== EMPTY) sel.push(state.ch);
     if (state.reg !== EMPTY) sel.push(state.reg);
-    if (state.v !== EMPTY) sel.push(state.v);
+    if (state.v !== EMPTY) sel.push(vLabel(state.v));
     if (state.cls !== EMPTY) sel.push(state.cls);
     document.getElementById("filterHint").textContent = sel.length ? sel.join(" · ") : "전체";
 
@@ -470,7 +453,8 @@
     fillSelect("sMonth", "m", months, function (v) { return v + "월"; });
     fillSelect("sPerson", "ch", persons);
     fillSelect("sRegion", "reg", regions);
-    fillSelect("sVendor", "v", vendors);
+    if (SCOPE_V) state.v = vendors.length ? vendors[0] : EMPTY;   /* 협력사 계정: 협력사 필터 고정 */
+    fillSelect("sVendor", "v", vendors, vLabel, !!SCOPE_V);
     fillSelect("sCls", "cls", classes);
 
     /* 차트 */
@@ -487,11 +471,13 @@
     kids(document.getElementById("tRegion"), [table(aggBy(list, "reg"), "지역")]);
 
     document.getElementById("hdSub").textContent =
-      "IOMS 하도급정산내역(운.광) · 매체구분 광랜";
+      "IOMS 하도급정산내역(운.광) · 매체구분 광랜" + (SCOPE_V && ACCT ? " · " + ACCT.label + " 정산만" : "");
+    var uniqCh = [];
+    rows().forEach(function (r) { if (uniqCh.indexOf(r.ch) < 0) uniqCh.push(r.ch); });
     document.getElementById("foot").textContent =
       "금액 기준 「" + (DATA.basis || "공사비(산재.고용제외)") + "」 · 담당자 " +
-      (DATA.persons || []).length + "명" +
-      (DATA.excluded ? " · 수도권 " + DATA.excluded.n + "건(" + eok(DATA.excluded.amt) + "원) 제외" : "") +
+      uniqCh.length + "명" +
+      (DATA.excluded && !SCOPE_V ? " · 수도권 " + DATA.excluded.n + "건(" + eok(DATA.excluded.amt) + "원) 제외" : "") +
       " · 갱신 " + (DATA.updatedAt || "—");
   }
 
@@ -567,7 +553,7 @@
     if (state.m !== EMPTY) sel.push(state.m + "월");
     if (state.ch !== EMPTY) sel.push(state.ch);
     if (state.reg !== EMPTY) sel.push(state.reg);
-    if (state.v !== EMPTY) sel.push(state.v);
+    if (state.v !== EMPTY) sel.push(vLabel(state.v));
     if (state.cls !== EMPTY) sel.push(state.cls);
     return sel.length ? sel.join(" · ") : "전체";
   }
@@ -578,7 +564,7 @@
     if (state.m !== EMPTY) parts.push(state.m + "월");
     if (state.ch !== EMPTY) parts.push(state.ch);
     if (state.reg !== EMPTY) parts.push(state.reg);
-    if (state.v !== EMPTY) parts.push(state.v);
+    if (state.v !== EMPTY) parts.push(vLabel(state.v));
     if (state.cls !== EMPTY) parts.push(state.cls);
     var base = "광랜_정산현황_" + y + "_" + (parts.length ? parts.join("-") : "전체");
     return base.replace(/[\\\/:*?"<>|\s]+/g, "").slice(0, 110) + ext;
@@ -699,74 +685,87 @@
     setInterval(fetchData, 60000);
   }
 
-  function gateRemove() {
+  function gateHide() {
     var g = document.getElementById("gate");
     if (g && g.parentNode) g.parentNode.removeChild(g);
-  }
-  function gateHide() {
-    gateRemove();
-    var d = document.getElementById("deny");
-    if (d) d.hidden = true;
     var w = document.getElementById("wrap");
     if (w) w.hidden = false;
   }
-  function showDeny() {
-    gateRemove();
-    var d = document.getElementById("deny");
-    if (d) d.hidden = false;
+  function showGate(msg) {
+    var g = document.getElementById("gate");
+    if (g) g.hidden = false;
+    if (msg) {
+      var s = document.getElementById("gateSub");
+      if (s) s.textContent = msg;
+    }
   }
 
-  /* 비밀번호 입력창 연결: full 이면 열고, jobs 전용 비밀번호면 안내만 한다 */
-  function wireGate(inputId, btnId, errId) {
-    var gi = document.getElementById(inputId);
-    var gb = document.getElementById(btnId);
-    var ge = document.getElementById(errId);
-    if (!gi || !gb || !ge) return;
+  /* 로그인 계정 적용: 협력사 계정이면 그 협력사 정산만 남긴다 */
+  function applyAccount(a) {
+    ACCT = a || null;
+    SCOPE_V = (a && a.vendors) ? a.vendors : null;
+    var lb = document.getElementById("lockBtn");
+    if (lb) {
+      var who = a ? a.label : "";
+      lb.textContent = who ? "\uD83D\uDD12 " + who : "\uD83D\uDD12";
+      lb.title = who ? who + " 계정 · 누르면 로그아웃(계정 전환)" : "잠금";
+      lb.setAttribute("aria-label", who ? who + " 계정 · 로그아웃" : "잠금");
+    }
+  }
+
+  /* 아이디 + 비밀번호 로그인 (auth.js) */
+  function wireGate() {
+    var gi = document.getElementById("gateId");
+    var gp = document.getElementById("gateInput");
+    var gb = document.getElementById("gateBtn");
+    var ge = document.getElementById("gateErr");
+    if (!gp || !gb || !ge) return;
+    var fail = function (msg) {
+      ge.textContent = msg;
+      gp.className = "gate-in bad";
+    };
     var tryOpen = function () {
-      var v = String(gi.value || "").replace(/\s+/g, "");
-      var h = passHash(v);
-      if (h === PASS_FULL) {
-        saveRole("full");
-        gi.value = "";
-        gateHide();
-        boot();
+      var r = LGAuth.login(gi ? gi.value : "", gp.value);
+      if (!r.ok) { fail(r.msg); try { (String(gp.value || "") ? gp : (gi || gp)).focus(); } catch (e) {} return; }
+      if (r.account.role === "jobs") {
+        /* 작업현황 전용 계정: 정산 데이터(/sales.json)는 불러오지 않는다 */
+        fail("작업현황 전용 계정입니다 · 정산현황은 관리자(admin) 또는 협력사(myungin·hananet) 계정으로 로그인하세요");
+        gp.value = "";
         return;
       }
-      if (h === PASS_JOBS) {
-        saveRole("jobs");
-        gi.value = "";
-        gi.className = "gate-in bad";
-        ge.textContent = "작업현황 전용 비밀번호입니다 · 정산현황은 전체 권한 비밀번호가 필요합니다";
-        return;
-      }
-      ge.textContent = v ? "비밀번호가 맞지 않습니다" : "비밀번호를 입력해 주세요";
-      gi.className = "gate-in bad";
-      try { gi.focus(); } catch (e) {}
+      gp.value = "";
+      if (gi) gi.value = "";
+      gateHide();
+      applyAccount(r.account);
+      boot();
     };
     gb.addEventListener("click", tryOpen);
-    gi.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); tryOpen(); }
+    [gi, gp].forEach(function (f) {
+      if (!f) return;
+      f.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); tryOpen(); }
+      });
+      f.addEventListener("input", function () {
+        gp.className = "gate-in";
+        if (ge.textContent) ge.textContent = "";
+      });
     });
-    gi.addEventListener("input", function () {
-      gi.className = "gate-in";
-      if (ge.textContent) ge.textContent = "";
-    });
-    try { gi.focus(); } catch (e) {}
+    try { (gi && !gi.value ? gi : gp).focus(); } catch (e) {}
   }
 
   var lockBtn = document.getElementById("lockBtn");
   if (lockBtn) lockBtn.addEventListener("click", lockNow);
 
-  var r0 = role();
-  if (r0 === "full") {
+  var a0 = LGAuth.session();
+  if (a0 && a0.role !== "jobs") {
+    applyAccount(a0);
     gateHide();
     boot();
-  } else if (r0 === "jobs") {
-    /* 작업현황 전용 권한: 정산 데이터(/sales.json)는 불러오지 않는다 */
-    showDeny();
-    wireGate("denyInput", "denyBtn", "denyErr");
   } else {
-    wireGate("gateInput", "gateBtn", "gateErr");
+    showGate(a0 && a0.role === "jobs"
+      ? "작업현황 전용 계정으로 로그인되어 있습니다 · 정산현황은 아이디와 비밀번호로 다시 로그인하세요"
+      : "");
+    wireGate();
   }
 })();
 </script>
