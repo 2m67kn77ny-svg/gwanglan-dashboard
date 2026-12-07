@@ -77,8 +77,8 @@
     } catch (e) {}
   }
 
-  /* 로그인 시도 → {ok:true, account} | {ok:false, msg} */
-  function login(id, pw) {
+  /* 아이디·비밀번호 검사만 (세션 저장 없음) → {ok:true, account} | {ok:false, msg} */
+  function check(id, pw) {
     var uid = norm(id);
     var p = norm(pw);
     if (!p) return { ok: false, msg: "비밀번호를 입력해 주세요" };
@@ -95,8 +95,14 @@
 
     var a = ACCOUNTS[key];
     if (!a || a.h !== passHash(p)) return { ok: false, msg: "아이디 또는 비밀번호가 맞지 않습니다" };
-    save(key);
     return { ok: true, account: describe(key) };
+  }
+
+  /* 검사 후 세션 저장까지 — 로그인 */
+  function login(id, pw) {
+    var r = check(id, pw);
+    if (r.ok) save(r.account.id);
+    return r;
   }
 
   /* 협력사명 표기 흔들림 대응: "하나넷(서부)" = "하나넷서부" = "하나넷 " */
@@ -118,6 +124,8 @@
 
   w.LGAuth = {
     login: login,
+    check: check,
+    enter: function (id) { if (ACCOUNTS[id]) save(id); },
     session: session,
     logout: logout,
     vendorAllowed: vendorAllowed,

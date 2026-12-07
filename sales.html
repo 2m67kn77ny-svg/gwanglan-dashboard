@@ -738,14 +738,15 @@
       gp.className = "gate-in bad";
     };
     var tryOpen = function () {
-      var r = LGAuth.login(gi ? gi.value : "", gp.value);
+      var r = LGAuth.check(gi ? gi.value : "", gp.value);
       if (!r.ok) { fail(r.msg); try { (String(gp.value || "") ? gp : (gi || gp)).focus(); } catch (e) {} return; }
       if (r.account.role === "jobs") {
-        /* 작업현황 전용 계정: 정산 데이터(/sales.json)는 불러오지 않는다 */
+        /* 작업현황 전용 계정: 세션을 바꾸지 않고 정산 데이터(/sales.json)도 불러오지 않는다 */
         fail("작업현황 전용 계정입니다 · 정산현황은 관리자(admin) 또는 협력사(myungin·hananet) 계정으로 로그인하세요");
         gp.value = "";
         return;
       }
+      LGAuth.enter(r.account.id);
       gp.value = "";
       if (gi) gi.value = "";
       gateHide();
