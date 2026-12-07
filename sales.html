@@ -477,7 +477,10 @@
 
     /* 표 */
     kids(document.getElementById("tPerson"), [table(aggBy(list, "ch"), "담당자")]);
-    kids(document.getElementById("tVendor"), [table(aggBy(list, "v"), "협력사")]);
+    kids(document.getElementById("tVendor"), [table(aggBy(list, "v").map(function (r) {
+      r.k = vLabel(r.k);   /* "하나넷(서부)" → "하나넷" */
+      return r;
+    }), "협력사")]);
     kids(document.getElementById("tCls"), [table(aggBy(list, "cls"), "공사종류")]);
     kids(document.getElementById("tRegion"), [table(aggBy(list, "reg"), "지역")]);
 
