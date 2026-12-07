@@ -132,7 +132,7 @@
   @media (prefers-color-scheme:dark){ .tabs button[aria-selected="true"]{background:var(--line2);color:var(--ink)} }
 
   /* summary numbers */
-  .sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
+  .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
   .num{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px 10px 9px;box-shadow:var(--shadow)}
   .num .k{display:block;font-size:11.5px;font-weight:700;color:var(--sub);margin-bottom:1px}
   .num .v{font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:700;line-height:1.1;letter-spacing:-.05em}
@@ -140,6 +140,8 @@
   .num.ready .v{color:var(--ready)}
   .num.run .v{color:var(--run)}
   .num.done .v{color:var(--done)}
+  .num.hold .v{color:var(--stop)}
+  .num .sub{display:block;margin-top:1px;font-size:9.5px;font-weight:700;color:var(--sub);letter-spacing:0;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   /* job cards */
   .jobs{display:grid;grid-template-columns:1fr;gap:8px}
@@ -165,6 +167,7 @@
   .bg.rk-c1{color:var(--c1);background:var(--c1-bg)}
   .bg.rk-c2{color:var(--c2);background:var(--c2-bg)}
   .bg.rk-c3{color:var(--c3);background:var(--c3-bg)}
+  .bg.rk-c4,.bg.rk-c5{color:var(--hi);background:var(--hi-bg)}
   .bg.rk-hi{color:var(--hi);background:var(--hi-bg)}
   .bg.rg{color:var(--sub);background:transparent;border:1px solid var(--line);font-weight:700}
   .job-t{margin:0;font-size:14.5px;font-weight:750;line-height:1.35;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:anywhere}
@@ -241,6 +244,23 @@
   .legend{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;margin-top:9px;font-size:11.5px;color:var(--sub);font-weight:700}
   .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
   .legend i.s{background:var(--seobu)} .legend i.j{background:var(--jungbu)} .legend i.dg{background:var(--daegu)} .legend i.bs{background:var(--busan)}
+  .legend i.done{background:var(--done)} .legend i.stop{background:#d92d20} .legend i.cancel{background:var(--cancel)}
+  .rnote{margin:-6px 2px 10px;font-size:11.5px;color:var(--sub);font-weight:600;line-height:1.5}
+  .rnote b{color:var(--ink2);font-weight:800}
+  /* 상태(완료·중지) 추이 */
+  .stchart{display:flex;flex-direction:column;gap:4px}
+  .strow{display:flex;align-items:center;gap:7px;padding:2px 0;cursor:pointer;border-radius:6px}
+  .strow:active{background:var(--card2)}
+  .strow .std{flex:0 0 60px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--sub);font-weight:700;white-space:nowrap}
+  .strow.on .std{color:var(--ink);font-weight:800}
+  .stbar{flex:1 1 auto;min-width:0;display:flex;height:14px;background:var(--card2);border-radius:4px;overflow:hidden}
+  .stbar i{display:block;height:100%}
+  .stbar i+ i{margin-left:1px}
+  .stbar i.done{background:var(--done)} .stbar i.stop{background:#d92d20} .stbar i.cancel{background:var(--cancel)}
+  .strow .stn{flex:0 0 auto;min-width:24px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink2);font-weight:700}
+  .strow.empty .stn{color:var(--sub);font-weight:600}
+  .stmsg{margin:6px 0;font-size:11.5px;color:var(--sub);font-weight:600;line-height:1.5}
+  .stnote{margin:6px 0 0;font-size:10.5px;color:var(--sub);font-weight:600;line-height:1.45}
   .legend .tot{margin-left:4px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--ink2)}
   .tbl{margin-top:8px;border-top:1px solid var(--line2);padding-top:6px}
   .tbl>summary{list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;color:var(--sub);-webkit-tap-highlight-color:transparent}
@@ -328,7 +348,7 @@
 
   <div class="tabs" id="tabs" role="tablist">
     <button type="button" data-tab="today" role="tab" aria-selected="true">📋 일일 작업</button>
-    <button type="button" data-tab="risk" role="tab" aria-selected="false">⚠️ 위험작업</button>
+    <button type="button" data-tab="risk" role="tab" aria-selected="false">⚠️ 위험작업 C3↑</button>
     <button type="button" data-tab="chart" role="tab" aria-selected="false">📊 주간·월간</button>
   </div>
 
@@ -336,9 +356,11 @@
     <div class="sum">
       <div class="num ready"><span class="k">작업 전</span><span class="v" id="nReady">0<em>건</em></span></div>
       <div class="num run"><span class="k">작업 중</span><span class="v" id="nRun">0<em>건</em></span></div>
-      <div class="num done"><span class="k">완료·중지</span><span class="v" id="nDone">0<em>건</em></span></div>
+      <div class="num done"><span class="k">완료</span><span class="v" id="nDone">0<em>건</em></span></div>
+      <div class="num hold"><span class="k">중지·취소</span><span class="v" id="nHold">0<em>건</em></span><span class="sub" id="nHoldSub" hidden></span></div>
     </div>
     <nav class="chips date" id="filterChips" aria-label="날짜·협력사"></nav>
+    <nav class="chips status" id="statusChips" aria-label="상태"></nav>
     <p class="wxsum" id="wxSum" hidden></p>
     <div class="jobs" id="jobList"></div>
     <p class="empty" id="todayEmpty" hidden></p>
@@ -346,6 +368,7 @@
 
   <section id="tabRisk" hidden aria-label="위험작업">
     <p class="rsum" id="riskSum"></p>
+    <p class="rnote" id="riskNote"></p>
     <div id="riskList"></div>
     <p class="empty" id="riskEmpty" hidden></p>
   </section>
@@ -363,6 +386,12 @@
         <summary>수치로 보기</summary>
         <div id="chartTable"></div>
       </details>
+    </div>
+    <div class="chart-card" id="stCard" style="margin-top:10px">
+      <div class="chart-cap"><span id="stCap">완료·중지 — 날짜별</span><span class="mx" id="stMax">—</span></div>
+      <div class="stchart" id="stChart"></div>
+      <div class="legend" id="stLegend"></div>
+      <p class="stnote" id="stNote"></p>
     </div>
   </section>
 
@@ -514,6 +543,7 @@
     tab: pick(sessionGet("tb", "today"), ["today","risk","chart"]),
     range: pick(sessionGet("rg2", "week"), ["week","month"]),
     vendor: "전체",
+    status: "all",
     wxOnly: sessionGet("wxo", "0") === "1"
   };
 
@@ -548,6 +578,28 @@
     return st || "—";
   }
   function riskCls(rk) { var n = String(rk || "").replace(/[^0-9]/g, ""); return n ? "rk-c" + n : ""; }
+
+  /* ── 상태 분류: 완료와 중지·취소를 절대 섞지 않는다 ── */
+  var STATUS_LABEL = { all:"전체", ready:"작업 전", run:"작업 중", done:"완료", stop:"중지", cancel:"취소" };
+  var STATUS_RANK = { run:0, ready:1, stop:2, done:3, cancel:4 };
+  function stBucket(st) {
+    var s = String(st || "");
+    if (s === "작업 전") return "ready";
+    if (s === "작업 중") return "run";
+    if (s === "작업 완료") return "done";
+    if (s === "작업 중지") return "stop";
+    if (s === "작업 취소") return "cancel";
+    return "";
+  }
+  function jobRank(j) { var k = stBucket(j.st); return STATUS_RANK[k] === undefined ? 9 : STATUS_RANK[k]; }
+
+  /* ── 위험등급: C3 이상만 위험작업, C1·C2는 일반작업 ── */
+  var RISK_MIN = 3;
+  function riskLevel(rk) {
+    var m = /C\s*([0-9]+)/i.exec(String(rk || ""));
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function isRiskJob(j) { return riskLevel(j && j.rk) >= RISK_MIN; }
 
   /* ── 날씨·작업중지 기준 표시 ── */
   function num(v) {
@@ -600,11 +652,15 @@
   var elNReady = document.getElementById("nReady");
   var elNRun = document.getElementById("nRun");
   var elNDone = document.getElementById("nDone");
+  var elNHold = document.getElementById("nHold");
+  var elNHoldSub = document.getElementById("nHoldSub");
   var elFilters = document.getElementById("filterChips");
+  var elStatusChips = document.getElementById("statusChips");
   var elJobs = document.getElementById("jobList");
   var elWxSum = document.getElementById("wxSum");
   var elTodayEmpty = document.getElementById("todayEmpty");
   var elRiskSum = document.getElementById("riskSum");
+  var elRiskNote = document.getElementById("riskNote");
   var elRiskList = document.getElementById("riskList");
   var elRiskEmpty = document.getElementById("riskEmpty");
   var elRange = document.getElementById("rangeSeg");
@@ -613,6 +669,11 @@
   var elChart = document.getElementById("chart");
   var elLegend = document.getElementById("legend");
   var elChartTable = document.getElementById("chartTable");
+  var elStChart = document.getElementById("stChart");
+  var elStLegend = document.getElementById("stLegend");
+  var elStCap = document.getElementById("stCap");
+  var elStMax = document.getElementById("stMax");
+  var elStNote = document.getElementById("stNote");
   var elFoot = document.getElementById("foot");
   var elDatePick = document.getElementById("datePick");
   var elDatePrev = document.getElementById("datePrev");
@@ -666,16 +727,39 @@
 
   function renderSummary() {
     var list = jobsOn(state.date);
-    var r = 0, u = 0, d = 0;
+    var n = { ready: 0, run: 0, done: 0, stop: 0, cancel: 0 };
     list.forEach(function (j) {
-      var k = statusKey(j.st);
-      if (k === "ready") r++;
-      else if (k === "run") u++;
-      else d++;
+      var k = stBucket(j.st);
+      if (n[k] !== undefined) n[k]++;
     });
-    kids(elNReady, [document.createTextNode(r), el("em", null, "건")]);
-    kids(elNRun, [document.createTextNode(u), el("em", null, "건")]);
-    kids(elNDone, [document.createTextNode(d), el("em", null, "건")]);
+    kids(elNReady, [document.createTextNode(n.ready), el("em", null, "건")]);
+    kids(elNRun, [document.createTextNode(n.run), el("em", null, "건")]);
+    kids(elNDone, [document.createTextNode(n.done), el("em", null, "건")]);
+    kids(elNHold, [document.createTextNode(n.stop + n.cancel), el("em", null, "건")]);
+    var sub = [];
+    if (n.stop) sub.push("중지 " + n.stop);
+    if (n.cancel) sub.push("취소 " + n.cancel);
+    elNHoldSub.textContent = sub.length ? sub.join(" · ") : "";
+    elNHoldSub.hidden = !sub.length;
+  }
+
+  /* 상태 칩: 전체 / 작업 전 / 작업 중 / 완료 / 중지 / 취소 — 날짜·권역 기준 개수 */
+  function renderStatusChips() {
+    var list = jobsOn(state.date);
+    var n = { all: list.length, ready: 0, run: 0, done: 0, stop: 0, cancel: 0 };
+    list.forEach(function (j) {
+      var k = stBucket(j.st);
+      if (n[k] !== undefined) n[k]++;
+    });
+    kids(elStatusChips, ["all","ready","run","done","stop","cancel"].map(function (k) {
+      var b = el("button", "chip small");
+      b.type = "button";
+      b.setAttribute("data-status", k);
+      b.setAttribute("aria-pressed", k === state.status ? "true" : "false");
+      b.appendChild(document.createTextNode(k === "all" ? "상태 전체" : STATUS_LABEL[k]));
+      b.appendChild(el("span", "n", n[k]));
+      return b;
+    }));
   }
 
   function renderFilters() {
@@ -807,20 +891,23 @@
 
   function renderJobs() {
     var list = jobsOn(state.date).filter(function (j) {
+      if (state.status !== "all" && stBucket(j.st) !== state.status) return false;
       if (state.vendor !== "전체" && j.v !== state.vendor) return false;
       if (state.wxOnly && !hasWxAlert(j)) return false;
       return true;
     });
-    list.sort(function (a, b) {
-      var oa = statusKey(a.st) === "run" ? 0 : statusKey(a.st) === "ready" ? 1 : statusKey(a.st) === "stop" ? 2 : 3;
-      var ob = statusKey(b.st) === "run" ? 0 : statusKey(b.st) === "ready" ? 1 : statusKey(b.st) === "stop" ? 2 : 3;
-      return oa - ob;
-    });
+    list.sort(function (a, b) { return jobRank(a) - jobRank(b); });
     kids(elJobs, list.map(buildJob));
     elJobs.hidden = !list.length;
     renderWxSum();
 
     if (list.length) { elTodayEmpty.hidden = true; return; }
+    if (state.status !== "all") {
+      var sb = el("b", null, STATUS_LABEL[state.status] + " 작업 없음");
+      kids(elTodayEmpty, [sb, document.createTextNode("상태 칩에서 ‘상태 전체’를 누르면 모든 작업이 보입니다.")]);
+      elTodayEmpty.hidden = false;
+      return;
+    }
     if (state.wxOnly) {
       var wb = el("b", null, "기상 경계·중지 작업 없음");
       kids(elTodayEmpty, [wb, document.createTextNode("이 날짜는 모두 ✅ 기상 정상입니다. 상단 필터를 한 번 더 누르면 전체가 보입니다.")]);
@@ -855,30 +942,33 @@
   }
 
   function renderRisk() {
-    var list = jobsAll().filter(function (j) { return j.rk || j.high; });
+    var all = jobsAll();
+    /* 위험작업 = 위험등급 C3 이상. C1·C2·등급없음은 일반작업으로 이 탭에서 제외한다. */
+    var list = all.filter(isRiskJob);
+    var normal = all.length - list.length;
     var groups = [];
-    var order = ["고위험", "C1", "C2", "C3"];
     var map = {};
     list.forEach(function (j) {
-      var g = j.high ? "고위험" : (j.rk || "기타");
+      var g = "C" + riskLevel(j.rk);
       if (!map[g]) { map[g] = []; groups.push(g); }
       map[g].push(j);
     });
-    groups.sort(function (a, b) {
-      var ia = order.indexOf(a); var ib = order.indexOf(b);
-      if (ia < 0) ia = 9; if (ib < 0) ib = 9;
-      return ia - ib;
-    });
+    groups.sort(function (a, b) { return riskLevel(b) - riskLevel(a); });
 
     var counts = groups.map(function (g) { return g + " " + map[g].length; }).join(" · ");
     var lo = DATES[DATES.length - 1] || DATES[0], hi = DATES[0];
     kids(elRiskSum, [document.createTextNode((state.region === "전체" ? "전체" : REGION_LABEL[state.region]) + " " + mmdd(lo) + "~" + mmdd(hi) + " · "), el("b", null, String(list.length)), document.createTextNode("건")]);
     if (counts) elRiskSum.appendChild(document.createTextNode(" (" + counts + ")"));
 
+    kids(elRiskNote, [
+      document.createTextNode("위험작업 기준: 위험등급 "), el("b", null, "C3 이상"),
+      document.createTextNode(" · C1·C2는 일반작업" + (normal ? " (이 기간 C1·C2·등급없음 " + normal + "건 제외)" : ""))
+    ]);
+
     kids(elRiskList, groups.map(function (g) {
       var wrap = el("div", "rgrp");
       var h = el("h2");
-      h.appendChild(el("span", "bg " + (g === "고위험" ? "rk-hi" : riskCls(g)), g));
+      h.appendChild(el("span", "bg " + riskCls(g), g));
       h.appendChild(el("span", "cnt", map[g].length + "건"));
       wrap.appendChild(h);
       var inner = el("div", "rlist");
@@ -908,7 +998,7 @@
 
     elRiskEmpty.hidden = !!list.length;
     if (!list.length) {
-      kids(elRiskEmpty, [el("b", null, "위험등급 작업이 없습니다"), document.createTextNode("다른 권역을 눌러 보세요.")]);
+      kids(elRiskEmpty, [el("b", null, "C3 이상 위험작업이 없습니다"), document.createTextNode("C1·C2은 일반작업으로 이 탭에 넣지 않습니다. 다른 권역을 눌러 보세요.")]);
     }
   }
 
@@ -979,6 +1069,97 @@
     for (var b = 0; b < btns.length; b++) {
       btns[b].setAttribute("aria-pressed", btns[b].getAttribute("data-range") === state.range ? "true" : "false");
     }
+    renderStatusChart();
+  }
+
+  /* ── 완료·중지·취소 날짜별 추이 (동기화된 스냅샷 기준) ── */
+  var STATUS = { data: null, loading: false, err: "" };
+  function loadStatusData() {
+    if (STATUS.data || STATUS.loading) return;
+    STATUS.loading = true;
+    STATUS.err = "";
+    fetchJson(RTDB + "/snapshots.json?_=" + new Date().getTime())
+      .then(function (d) {
+        STATUS.loading = false;
+        STATUS.data = (d && typeof d === "object") ? d : {};
+      })
+      .catch(function (e) {
+        STATUS.loading = false;
+        STATUS.err = (e && e.message) ? e.message : String(e);
+      })
+      .then(function () { if (state.tab === "chart") renderStatusChart(); });
+  }
+
+  function renderStatusChart() {
+    if (!elStChart) return;
+    loadStatusData();
+    if (!STATUS.data) {
+      kids(elStChart, [el("p", "stmsg", STATUS.err ? "완료·중지 추이를 불러오지 못했습니다 (" + STATUS.err + ")" : "완료·중지 추이를 불러오는 중…")]);
+      kids(elStLegend, []);
+      elStMax.textContent = "—";
+      elStNote.textContent = "";
+      return;
+    }
+
+    var d = STATUS.data;
+    var dates = [];
+    for (var k in d) { if (validDate(k) && d[k] && typeof d[k] === "object") dates.push(k); }
+    dates.sort();
+    var rows = dates.slice(-14).map(function (dt) {
+      var c = { done: 0, stop: 0, cancel: 0, total: 0 };
+      ((d[dt] && d[dt].jobs) || []).forEach(function (j) {
+        if (state.region !== "전체" && snapRegion(j) !== state.region) return;
+        var b = stBucket(j.status);
+        if (b === "done" || b === "stop" || b === "cancel") c[b]++;
+      });
+      c.total = c.done + c.stop + c.cancel;
+      return { dt: dt, c: c };
+    });
+
+    elStCap.textContent = "완료·중지 — 날짜별 (" + (state.region === "전체" ? "전체" : REGION_LABEL[state.region]) + ")";
+    if (!rows.length) {
+      kids(elStChart, [el("p", "stmsg", "동기화된 날짜 스냅샷이 없습니다. 매시간 동기화가 돌면 자동으로 채워집니다.")]);
+      kids(elStLegend, []);
+      elStMax.textContent = "—";
+      elStNote.textContent = "";
+      return;
+    }
+
+    var tot = { done: 0, stop: 0, cancel: 0 };
+    var max = 1;
+    rows.forEach(function (r) {
+      tot.done += r.c.done; tot.stop += r.c.stop; tot.cancel += r.c.cancel;
+      if (r.c.total > max) max = r.c.total;
+    });
+    elStMax.textContent = "최대 " + max + "건";
+    elStNote.textContent = mmdd(rows[0].dt) + "~" + mmdd(rows[rows.length - 1].dt) + " 동기화분 · 매시간 동기화가 쌓이면 자동으로 늘어납니다 · 날짜를 누르면 그 날 작업을 엽니다";
+
+    kids(elStChart, rows.map(function (r) {
+      var row = el("div", "strow" + (r.dt === state.date ? " on" : "") + (r.c.total ? "" : " empty"));
+      row.setAttribute("data-stdate", r.dt);
+      row.appendChild(el("span", "std", mmdd(r.dt) + " " + dow(r.dt)));
+      var bar = el("div", "stbar");
+      ["done", "stop", "cancel"].forEach(function (key) {
+        if (!r.c[key]) return;
+        var seg = el("i", key);
+        seg.style.width = (r.c[key] / max * 100) + "%";
+        seg.setAttribute("title", STATUS_LABEL[key] + " " + r.c[key] + "건");
+        bar.appendChild(seg);
+      });
+      row.appendChild(bar);
+      row.appendChild(el("span", "stn", String(r.c.total)));
+      return row;
+    }));
+
+    var lg = [];
+    ["done", "stop", "cancel"].forEach(function (key) {
+      var s = el("span");
+      s.appendChild(el("i", key));
+      s.appendChild(document.createTextNode(STATUS_LABEL[key] + " "));
+      s.appendChild(el("span", "tot", String(tot[key])));
+      lg.push(s);
+    });
+    kids(elStLegend, lg);
   }
 
   function renderTabs() {
@@ -994,6 +1175,8 @@
   function renderFoot() {
     var out = [];
     out.push(document.createTextNode("IOMS 일일작업관리 · 광랜 구축/운용만 집계(축전지 등 제외) · 대구=대구·경북 / 부산=부산·경남 · 상태 배지는 IOMS에서 동기화된 값 · 상단 날짜로 날짜별 조회, 오른쪽 위 ↻ 로 즉시 새로고침, 15초마다 자동 갱신"));
+    out.push(el("br"));
+    out.push(document.createTextNode("집계 기준: 완료와 중지·취소는 따로 센다(취소는 완료에 넣지 않음) · 위험작업은 위험등급 C3 이상, C1·C2는 일반작업"));
     out.push(el("br"));
     out.push(document.createTextNode("날씨·기온·풍속: "));
     var a1 = el("a", null, "\uF8FF Weather");
@@ -1020,6 +1203,7 @@
     renderTabs();
     renderSummary();
     renderFilters();
+    renderStatusChips();
     renderJobs();
     renderRisk();
     renderChart();
@@ -1137,6 +1321,7 @@
     if (date === state.date) { if (DATE_META[date] && !DATE_META[date].missing) return; }
     state.date = date;
     state.vendor = "전체";
+    state.status = "all";
     state.wxOnly = false;
     sessionSet("wxo", "0");
     sessionSet("dt", state.date);
@@ -1178,6 +1363,7 @@
       job.st = st;
       paintCard(job);
       renderSummary();
+      renderStatusChips();
     }
     es.addEventListener("put", function (e) { try { onNode(JSON.parse(e.data)); } catch (err) {} });
     es.addEventListener("patch", function (e) { try { onNode(JSON.parse(e.data)); } catch (err) {} });
@@ -1191,6 +1377,7 @@
     if (!b) return;
     state.region = b.getAttribute("data-region");
     state.vendor = "전체";
+    state.status = "all";
     sessionSet("rg", state.region);
     render();
   });
@@ -1205,6 +1392,7 @@
       var nd = d.getAttribute("data-date");
       if (nd !== state.date) { setDate(nd); return; }
       state.vendor = "전체";
+      state.status = "all";
       state.wxOnly = false;
       sessionSet("wxo", "0");
     } else if (v) {
@@ -1218,6 +1406,22 @@
     renderSummary();
     renderFilters();
     renderJobs();
+  });
+
+  elStatusChips.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-status]") : null;
+    if (!b) return;
+    state.status = b.getAttribute("data-status") || "all";
+    renderStatusChips();
+    renderJobs();
+  });
+
+  elStChart.addEventListener("click", function (e) {
+    var t = e.target;
+    var b = t && t.closest ? t.closest("[data-stdate]") : null;
+    if (!b) return;
+    setDate(b.getAttribute("data-stdate"));
   });
 
   elTabs.addEventListener("click", function (e) {
