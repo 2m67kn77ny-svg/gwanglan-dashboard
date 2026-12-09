@@ -106,7 +106,8 @@
     .chip[aria-pressed="true"]{background:var(--seobu);border-color:var(--seobu);color:#08111f}
     .chip[aria-pressed="true"] .n{color:#08111f;opacity:.8}
   }
-  .chips.date{padding-bottom:6px}
+  .chips.filter{padding:0 2px 8px}
+  .chips.status{padding:0 2px 8px}
   .chip.small{padding:6px 9px;font-size:12px;border-radius:9px}
   .sep{flex:0 0 auto;width:1px;background:var(--line);margin:3px 3px}
 
@@ -132,7 +133,7 @@
   @media (prefers-color-scheme:dark){ .tabs button[aria-selected="true"]{background:var(--line2);color:var(--ink)} }
 
   /* summary numbers */
-  .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+  .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
   .num{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px 10px 9px;box-shadow:var(--shadow)}
   .num .k{display:block;font-size:11.5px;font-weight:700;color:var(--sub);margin-bottom:1px}
   .num .v{font-family:'JetBrains Mono',monospace;font-size:24px;font-weight:700;line-height:1.1;letter-spacing:-.05em}
@@ -361,7 +362,7 @@
       <div class="num done"><span class="k">완료</span><span class="v" id="nDone">0<em>건</em></span></div>
       <div class="num hold"><span class="k">중지·취소</span><span class="v" id="nHold">0<em>건</em></span><span class="sub" id="nHoldSub" hidden></span></div>
     </div>
-    <nav class="chips date" id="filterChips" aria-label="날짜·협력사"></nav>
+    <nav class="chips filter" id="filterChips" aria-label="협력사·기상 필터"></nav>
     <nav class="chips status" id="statusChips" aria-label="상태"></nav>
     <p class="wxsum" id="wxSum" hidden></p>
     <div class="jobs" id="jobList"></div>
@@ -772,6 +773,7 @@
     }));
   }
 
+  /* 협력사·기상 필터 — 날짜는 상단 날짜 바에서만 고른다(중복 날짜 칩 없음) */
   function renderFilters() {
     var list = jobsOn(state.date);
     var vendors = ["전체"];
@@ -779,15 +781,6 @@
     if (vendors.indexOf(state.vendor) < 0) state.vendor = "전체";
 
     var out = [];
-    DATES.forEach(function (dt) {
-      var b = el("button", "chip small");
-      b.type = "button";
-      b.setAttribute("data-date", dt);
-      b.setAttribute("aria-pressed", dt === state.date ? "true" : "false");
-      b.appendChild(document.createTextNode(mmdd(dt)));
-      out.push(b);
-    });
-    out.push(el("span", "sep"));
     vendors.forEach(function (v) {
       var b = el("button", "chip small");
       b.type = "button";
@@ -797,7 +790,8 @@
       out.push(b);
     });
     var wxN = list.filter(hasWxAlert).length;
-    if (list.some(function (j) { return !!j.wx; })) {
+    var showWx = list.some(function (j) { return !!j.wx; });
+    if (showWx) {
       out.push(el("span", "sep"));
       var wb = el("button", "chip small");
       wb.type = "button";
@@ -808,6 +802,8 @@
       out.push(wb);
     }
     kids(elFilters, out);
+    /* 고를 것이 없으면 빈 줄을 남기지 않는다 */
+    elFilters.hidden = vendors.length < 2 && !showWx;
   }
 
   function renderWxSum() {
@@ -1396,17 +1392,9 @@
   elFilters.addEventListener("click", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    var d = t.closest("[data-date]");
     var v = t.closest("[data-vendor]");
     var w = t.closest("[data-wx]");
-    if (d) {
-      var nd = d.getAttribute("data-date");
-      if (nd !== state.date) { setDate(nd); return; }
-      state.vendor = "전체";
-      state.status = "all";
-      state.wxOnly = false;
-      sessionSet("wxo", "0");
-    } else if (v) {
+    if (v) {
       state.vendor = v.getAttribute("data-vendor");
     } else if (w) {
       state.wxOnly = !state.wxOnly;
