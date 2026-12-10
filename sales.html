@@ -56,9 +56,18 @@
   button.stamp:hover{border-color:var(--ink2);color:var(--ink2)}
   button.stamp:active{transform:scale(.97)}
   .hd-tools{display:flex;align-items:center;gap:6px;flex:0 0 auto}
-  .lockbtn{appearance:none;font-family:inherit;font-size:13px;line-height:1;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 9px;color:var(--sub);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
-  .lockbtn:hover{border-color:var(--ink2);color:var(--ink2)}
-  .lockbtn:active{transform:scale(.94)}
+  .lockbtn,.pwbtn{appearance:none;font-family:inherit;font-size:13px;line-height:1;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 9px;color:var(--sub);box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent;transition:border-color .13s,color .13s,transform .1s}
+  .lockbtn:hover,.pwbtn:hover{border-color:var(--ink2);color:var(--ink2)}
+  .lockbtn:active,.pwbtn:active{transform:scale(.94)}
+  /* 좁은 폰(430px 이하): 헤더 도구 버튼을 컴팩트하게 */
+  @media(max-width:430px){
+    .hd{gap:6px}
+    .hd h1{font-size:18px}
+    .hd-sub{font-size:11.5px}
+    .hd-tools{gap:4px}
+    .lockbtn,.pwbtn{padding:6px 7px;font-size:12px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .stamp{font-size:10px;padding:5px 7px}
+  }
   .stamp .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--run);margin-right:4px;vertical-align:1px}
   .stamp .dot.busy{background:#d97706}
   .stamp .dot.off{background:var(--stop)}
@@ -184,6 +193,7 @@
       <button class="stamp" id="btnRefresh" type="button" title="새로고침">
         <span class="dot busy" id="stDot"></span><span id="stText">불러오는 중</span><span class="rf" id="stRf">↻</span>
       </button>
+      <button class="pwbtn" type="button" id="pwBtn" title="비밀번호 변경" aria-label="비밀번호 변경" hidden>🔑</button>
       <button class="lockbtn" type="button" id="lockBtn" title="잠금 · 비밀번호 다시 입력" aria-label="잠금">🔒</button>
     </div>
   </header>
@@ -224,7 +234,7 @@
   <p class="foot" id="foot"></p>
 </div>
 
-<script src="./auth.js?v=20261207b"></script>
+<script src="./auth.js?v=20261210a"></script>
 <script>
 (function () {
   "use strict";
@@ -727,6 +737,8 @@
       lb.title = who ? who + " 계정 · 누르면 로그아웃(계정 전환)" : "잠금";
       lb.setAttribute("aria-label", who ? who + " 계정 · 로그아웃" : "잠금");
     }
+    var pb = document.getElementById("pwBtn");
+    if (pb) pb.hidden = !a;
   }
 
   /* 아이디 + 비밀번호 로그인 (auth.js) */
@@ -741,20 +753,29 @@
       gp.className = "gate-in bad";
     };
     var tryOpen = function () {
-      var r = LGAuth.check(gi ? gi.value : "", gp.value);
-      if (!r.ok) { fail(r.msg); try { (String(gp.value || "") ? gp : (gi || gp)).focus(); } catch (e) {} return; }
-      if (r.account.role === "jobs") {
-        /* 작업현황 전용 계정: 세션을 바꾸지 않고 정산 데이터(/sales.json)도 불러오지 않는다 */
-        fail("작업현황 전용 계정입니다 · 정산현황은 관리자(admin) 또는 협력사(myungin·hananet) 계정으로 로그인하세요");
+      if (gb.disabled) return;
+      gb.disabled = true;
+      gb.textContent = "확인 중…";
+      var settle = function (r) {
+        gb.disabled = false;
+        gb.textContent = "로그인";
+        if (!r.ok) { fail(r.msg); try { (String(gp.value || "") ? gp : (gi || gp)).focus(); } catch (e) {} return; }
+        if (r.account.role === "jobs") {
+          /* 작업현황 전용 계정: 세션을 바꾸지 않고 정산 데이터(/sales.json)도 불러오지 않는다 */
+          fail("작업현황 전용 계정입니다 · 정산현황은 관리자(admin)나 협력사 계정으로 로그인하세요");
+          gp.value = "";
+          return;
+        }
+        LGAuth.enter(r.account.id);
         gp.value = "";
-        return;
-      }
-      LGAuth.enter(r.account.id);
-      gp.value = "";
-      if (gi) gi.value = "";
-      gateHide();
-      applyAccount(r.account);
-      boot();
+        if (gi) gi.value = "";
+        gateHide();
+        applyAccount(r.account);
+        boot();
+      };
+      LGAuth.checkAsync(gi ? gi.value : "", gp.value).then(settle, function () {
+        settle({ ok: false, msg: "연결이 느립니다 · 잠시 후 다시 시도해 주세요" });
+      });
     };
     gb.addEventListener("click", tryOpen);
     [gi, gp].forEach(function (f) {
@@ -772,6 +793,14 @@
 
   var lockBtn = document.getElementById("lockBtn");
   if (lockBtn) lockBtn.addEventListener("click", lockNow);
+
+  var pwBtn = document.getElementById("pwBtn");
+  if (pwBtn) pwBtn.addEventListener("click", function () {
+    try { LGAuth.openPwModal(); } catch (e) {}
+  });
+
+  /* 페이지를 열 때 RTDB의 변경 해시를 미리 읽어 둔다(실패해도 캐시·기본 해시로 동작) */
+  try { LGAuth.loadHashes(); } catch (e) {}
 
   var a0 = LGAuth.session();
   if (a0 && a0.role !== "jobs") {
