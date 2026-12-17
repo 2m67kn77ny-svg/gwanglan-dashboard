@@ -528,16 +528,19 @@
       while (body.firstChild) body.removeChild(body.firstChild);
       body.appendChild(mk("p", "lglog-empty", "불러오는 중…"));
       btnRe.disabled = true;
-      Promise.all([
-        fetchLogJson(LASTLOGIN_URL + ".json").catch(function () { return null; }),
-        fetchLogJson(LOGS_URL).catch(function () { return null; })
-      ]).then(function (res) {
+      var one = function (url) {
+        return fetchLogJson(url).then(
+          function (v) { return { ok: true, v: v }; },
+          function () { return { ok: false, v: null }; }
+        );
+      };
+      Promise.all([one(LASTLOGIN_URL + ".json"), one(LOGS_URL)]).then(function (res) {
         btnRe.disabled = false;
-        if (res[0] == null && res[1] == null) {
+        if (!res[0].ok && !res[1].ok) {
           fillLogBody(body, null, null, "접속 기록을 불러오지 못했습니다 · 연결을 확인하고 새로고침해 주세요");
           return;
         }
-        fillLogBody(body, res[0], res[1]);
+        fillLogBody(body, res[0].ok ? res[0].v : null, res[1].ok ? res[1].v : null);
       }, function () {
         btnRe.disabled = false;
         fillLogBody(body, null, null, "접속 기록을 불러오지 못했습니다 · 연결을 확인하고 새로고침해 주세요");
