@@ -171,6 +171,7 @@
       w.localStorage.setItem(ROLE_KEY, a.role);
       w.localStorage.setItem(ACCT_KEY, id);
     } catch (e) {}
+    record("login", describe(id));   /* 접속 로그(실패해도 로그인에는 영향 없음) */
   }
 
   /* 저장된 세션 → 계정 정보. 예전 세션(gl_acct 없음)은 gl_role 로 복원한다. */
@@ -247,6 +248,344 @@
       if (n.indexOf(t) === 0 || t.indexOf(n) === 0) return true;
     }
     return false;
+  }
+
+  /* ── 접속 로그 (RTDB /auth/logs · /auth/lastLogin) ─────────────────
+   * 로그인 성공(login)과 이미 로그인된 세션으로 화면을 열 때(visit)를 남긴다.
+   * 남기는 값은 계정 아이디·표시 이름·시각·이벤트·화면·기기 종류뿐이고(개인정보 최소),
+   * 네트워크·권한 문제로 실패해도 로그인·화면 동작에는 영향을 주지 않는다.
+   */
+  var RTDB_BASE = "https://gwanglan-9112a-default-rtdb.firebaseio.com";
+  var LOGS_URL = RTDB_BASE + "/auth/logs.json";
+  var LASTLOGIN_URL = RTDB_BASE + "/auth/lastLogin";
+  var VISIT_GAP_MS = 10 * 60 * 1000;  /* 같은 계정·같은 화면 방문 기록 간격 */
+  var LOGIN_GAP_MS = 30 * 1000;       /* 연속 로그인 중복 기록 방지 */
+
+  function pageName() {
+    try {
+      var p = String(w.location.pathname || "").toLowerCase();
+      return p.indexOf("sales") >= 0 ? "sales" : "index";
+    } catch (e) { return "index"; }
+  }
+
+  function deviceName() {
+    try {
+      var ua = String(w.navigator.userAgent || "");
+      if (/iPad/.test(ua)) return "iPad";
+      if (/iPhone|iPod/.test(ua)) return "iPhone";
+      if (/Android/.test(ua)) return "Android";
+      if (/Windows|Macintosh|Linux|CrOS/.test(ua)) return "PC";
+      return "기타";
+    } catch (e) { return ""; }
+  }
+
+  function lsGet(k) {
+    try { var v = parseInt(w.localStorage.getItem(k), 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; }
+  }
+  function lsSet(k, v) { try { w.localStorage.setItem(k, String(v)); } catch (e) {} }
+
+  function postJson(url, body, method) {
+    if (typeof w.fetch !== "function") return;
+    try {
+      var o = {
+        method: method || "POST",
+        cache: "no-store",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      };
+      w.fetch(url + "?t=" + (new Date()).getTime(), o).then(function (r) {
+        if (r && !r.ok) throw new Error("HTTP " + r.status);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function record(ev, acct) {
+    try {
+      if (!acct || !acct.id || !ACCOUNTS[acct.id]) return;
+      var now = Date.now();
+      var page = pageName();
+      var id = acct.id;
+      var lvKey = "gl_lv_" + id + "_" + page;
+      var llKey = "gl_ll_" + id + "_" + page;
+
+      if (ev === "visit") {
+        var last = Math.max(lsGet(lvKey), lsGet(llKey));
+        if (last > 0 && now >= last && now - last < VISIT_GAP_MS) return;
+      } else {
+        var prev = lsGet(llKey);
+        if (prev > 0 && now >= prev && now - prev < LOGIN_GAP_MS) return;
+      }
+      lsSet(ev === "visit" ? lvKey : llKey, now);
+
+      var device = deviceName();
+      var logId = (id + "-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 6)).slice(0, 32);
+      postJson(LOGS_URL, {
+        id: logId,
+        acct: id,
+        label: acct.label,
+        at: { ".sv": "timestamp" },
+        ev: ev,
+        page: page,
+        device: device
+      }, "POST");
+      postJson(LASTLOGIN_URL + "/" + encodeURIComponent(id) + ".json", {
+        at: { ".sv": "timestamp" },
+        ev: ev,
+        page: page,
+        device: device,
+        label: acct.label
+      }, "PUT");
+    } catch (e) {}
+  }
+
+  /* ── 접속 로그 보기 (admin 전용) ─────────────────────────────────── */
+
+  var LOG_CSS = [
+    ".lglog-ov{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(4,8,14,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}",
+    ".lglog{width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;box-sizing:border-box;background:var(--card,#141b25);color:var(--ink,#e8eef6);border:1px solid var(--line,#233040);border-radius:16px;box-shadow:0 22px 60px rgba(0,0,0,.55);font-family:inherit;line-height:1.4;overflow:hidden}",
+    ".lglog-hd{display:flex;align-items:center;gap:8px;padding:14px 16px 6px}",
+    ".lglog-hd h2{margin:0;flex:1 1 auto;font-size:15px;font-weight:800;letter-spacing:-.02em}",
+    ".lglog-hd .x{appearance:none;font:inherit;font-size:13px;line-height:1;cursor:pointer;background:transparent;border:1px solid var(--line,#233040);border-radius:8px;color:var(--sub,#8b98a9);padding:6px 8px;-webkit-tap-highlight-color:transparent}",
+    ".lglog-sub{margin:0;padding:0 16px 10px;font-size:11.5px;font-weight:600;color:var(--sub,#8b98a9);word-break:keep-all}",
+    ".lglog-body{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 10px;border-top:1px solid var(--line,#233040)}",
+    ".lglog-sec{margin:12px 4px 6px;font-size:10.5px;font-weight:800;letter-spacing:.05em;color:var(--sub,#8b98a9)}",
+    ".lglog-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--line,#233040);border-radius:10px;background:var(--card2,#0f151d)}",
+    ".lglog-row .who{min-width:0;flex:1 1 auto}",
+    ".lglog-row .who b{display:block;font-size:13px;font-weight:800;word-break:keep-all}",
+    ".lglog-row .who span{display:block;font-size:10.5px;font-weight:700;color:var(--sub,#8b98a9)}",
+    ".lglog-row .meta{flex:0 0 auto;text-align:right;font-size:11.5px;font-weight:800;color:var(--ink2,#c2cddb);white-space:nowrap}",
+    ".lglog-row .meta em{display:block;font-style:normal;font-size:10.5px;font-weight:600;color:var(--sub,#8b98a9);white-space:normal}",
+    ".lglog-empty{margin:10px 6px 14px;font-size:12px;font-weight:700;color:var(--sub,#8b98a9);word-break:keep-all}",
+    ".lglog-ft{display:flex;gap:8px;padding:10px 14px 12px;border-top:1px solid var(--line,#233040)}",
+    ".lglog-ft button{flex:1 1 0;appearance:none;font:inherit;font-size:13px;font-weight:800;padding:10px;border-radius:10px;cursor:pointer;border:1px solid var(--line,#233040);background:var(--card2,#0f151d);color:var(--ink2,#c2cddb);-webkit-tap-highlight-color:transparent}",
+    ".lglog-ft button:active{transform:scale(.98)}",
+    ".lglog-ft button.pri{background:var(--seobu,#82a6ff);border-color:var(--seobu,#82a6ff);color:#08111f}",
+    "@media (max-width:460px){.lglog-row{flex-direction:column;gap:3px}.lglog-row .meta{text-align:left;white-space:normal}}"
+  ].join("");
+
+  var logModal = null;
+
+  function injectLogCss() {
+    try {
+      if (document.getElementById("lglogCss")) return;
+      var st = document.createElement("style");
+      st.id = "lglogCss";
+      st.textContent = LOG_CSS;
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) {}
+  }
+
+  function closeLogModal() {
+    if (!logModal) return;
+    try { if (logModal.parentNode) logModal.parentNode.removeChild(logModal); } catch (e) {}
+    logModal = null;
+  }
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+
+  function fmtWhen(at) {
+    var t = Number(at);
+    if (!t || isNaN(t)) return "—";
+    var d = new Date(t);
+    var diff = Date.now() - t;
+    var rel;
+    if (diff < 0) rel = "예정";
+    else if (diff < 60000) rel = "방금";
+    else if (diff < 3600000) rel = Math.floor(diff / 60000) + "분 전";
+    else if (diff < 86400000) rel = Math.floor(diff / 3600000) + "시간 전";
+    else rel = Math.floor(diff / 86400000) + "일 전";
+    return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + " · " + rel;
+  }
+
+  function evName(ev) { return ev === "login" ? "로그인" : (ev === "visit" ? "방문" : String(ev || "")); }
+  function pageLabel(p) {
+    if (p === "index") return "작업현황";
+    if (p === "sales") return "정산현황";
+    return String(p || "");
+  }
+
+  function mk(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function fillLogBody(bodyEl, lastLogin, logs, errMsg) {
+    while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
+    if (errMsg) {
+      bodyEl.appendChild(mk("p", "lglog-empty", errMsg));
+      return;
+    }
+
+    var lit = [];
+    if (lastLogin && typeof lastLogin === "object") {
+      for (var id in lastLogin) {
+        if (!Object.prototype.hasOwnProperty.call(lastLogin, id)) continue;
+        var v = lastLogin[id];
+        if (!v || typeof v !== "object") continue;
+        lit.push({ acct: id, label: (v.label || (ACCOUNTS[id] && ACCOUNTS[id].label) || id), at: v.at, ev: v.ev, page: v.page, device: v.device });
+      }
+      lit.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+    }
+
+    bodyEl.appendChild(mk("p", "lglog-sec", "계정별 최근 접속"));
+    if (!lit.length) {
+      bodyEl.appendChild(mk("p", "lglog-empty", "아직 기록된 접속이 없습니다."));
+    } else {
+      for (var i = 0; i < lit.length; i++) {
+        var r = lit[i];
+        var row = mk("div", "lglog-row");
+        var who = mk("div", "who");
+        who.appendChild(mk("b", null, r.label));
+        who.appendChild(mk("span", null, r.acct));
+        var meta = mk("div", "meta", fmtWhen(r.at));
+        meta.appendChild(mk("em", null, evName(r.ev) + " · " + pageLabel(r.page) + (r.device ? " · " + r.device : "")));
+        row.appendChild(who);
+        row.appendChild(meta);
+        bodyEl.appendChild(row);
+      }
+    }
+
+    var list = [];
+    if (logs && typeof logs === "object") {
+      for (var key in logs) {
+        if (!Object.prototype.hasOwnProperty.call(logs, key)) continue;
+        var o = logs[key];
+        if (!o || typeof o !== "object") continue;
+        list.push({ key: key, label: (o.label || (ACCOUNTS[o.acct] && ACCOUNTS[o.acct].label) || o.acct || "?"), acct: o.acct || "", at: o.at, ev: o.ev, page: o.page, device: o.device });
+      }
+      list.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+      if (list.length > 50) list = list.slice(0, 50);
+    }
+
+    bodyEl.appendChild(mk("p", "lglog-sec", "최근 접속 이력 (최대 50건)"));
+    if (!list.length) {
+      bodyEl.appendChild(mk("p", "lglog-empty", "아직 기록된 이력이 없습니다."));
+    } else {
+      for (var j = 0; j < list.length; j++) {
+        var e2 = list[j];
+        var row2 = mk("div", "lglog-row");
+        var who2 = mk("div", "who");
+        who2.appendChild(mk("b", null, e2.label));
+        who2.appendChild(mk("span", null, e2.acct));
+        var meta2 = mk("div", "meta", fmtWhen(e2.at));
+        meta2.appendChild(mk("em", null, evName(e2.ev) + " · " + pageLabel(e2.page) + (e2.device ? " · " + e2.device : "")));
+        row2.appendChild(who2);
+        row2.appendChild(meta2);
+        bodyEl.appendChild(row2);
+      }
+    }
+  }
+
+  function fetchLogJson(url) {
+    if (typeof w.fetch !== "function") return Promise.reject(new Error("no-fetch"));
+    return w.fetch(url + "?t=" + (new Date()).getTime(), { cache: "no-store", headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r || !r.ok) throw new Error("HTTP " + (r && r.status));
+      return r.json();
+    });
+  }
+
+  function openLogModal() {
+    var s = session();
+    if (!s || s.id !== "admin") return false;
+    injectLogCss();
+    closeLogModal();
+
+    var ov = mk("div", "lglog-ov");
+    var card = mk("div", "lglog");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    card.setAttribute("aria-label", "협력사 접속 기록");
+
+    var hd = mk("div", "lglog-hd");
+    hd.appendChild(mk("h2", null, "📊 협력사 접속 기록"));
+    var btnX = mk("button", "x", "✕");
+    btnX.type = "button";
+    btnX.setAttribute("aria-label", "닫기");
+    hd.appendChild(btnX);
+
+    var sub = mk("p", "lglog-sub", "아이디별 마지막 접속과 최근 방문 기록입니다. 시각은 이 기기 시간대 기준.");
+    var body = mk("div", "lglog-body");
+    var ft = mk("div", "lglog-ft");
+    var btnRe = mk("button", "pri", "↻ 새로고침");
+    btnRe.type = "button";
+    var btnClose = mk("button", null, "닫기");
+    btnClose.type = "button";
+    ft.appendChild(btnRe);
+    ft.appendChild(btnClose);
+
+    card.appendChild(hd);
+    card.appendChild(sub);
+    card.appendChild(body);
+    card.appendChild(ft);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+    logModal = ov;
+
+    var load = function () {
+      while (body.firstChild) body.removeChild(body.firstChild);
+      body.appendChild(mk("p", "lglog-empty", "불러오는 중…"));
+      btnRe.disabled = true;
+      Promise.all([
+        fetchLogJson(LASTLOGIN_URL + ".json").catch(function () { return null; }),
+        fetchLogJson(LOGS_URL).catch(function () { return null; })
+      ]).then(function (res) {
+        btnRe.disabled = false;
+        if (res[0] == null && res[1] == null) {
+          fillLogBody(body, null, null, "접속 기록을 불러오지 못했습니다 · 연결을 확인하고 새로고침해 주세요");
+          return;
+        }
+        fillLogBody(body, res[0], res[1]);
+      }, function () {
+        btnRe.disabled = false;
+        fillLogBody(body, null, null, "접속 기록을 불러오지 못했습니다 · 연결을 확인하고 새로고침해 주세요");
+      });
+    };
+
+    btnX.addEventListener("click", closeLogModal);
+    btnClose.addEventListener("click", closeLogModal);
+    btnRe.addEventListener("click", load);
+    ov.addEventListener("mousedown", function (e) { if (e.target === ov) closeLogModal(); });
+    document.addEventListener("keydown", function onEsc(e) {
+      if (!logModal) { document.removeEventListener("keydown", onEsc); return; }
+      if (e.key === "Escape" || e.keyCode === 27) { document.removeEventListener("keydown", onEsc); closeLogModal(); }
+    });
+
+    load();
+    return true;
+  }
+
+  /* 헤더의 📊 버튼 — admin 계정일 때만 보인다 */
+  function mountLogBtn(acct) {
+    try {
+      var isAdmin = !!(acct && acct.id === "admin");
+      var old = document.getElementById("logBtn");
+      if (!isAdmin) {
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        return;
+      }
+      if (old) { old.hidden = false; return; }
+      var pw = document.getElementById("pwBtn");
+      var host = (pw && pw.parentNode) ? pw.parentNode : document.querySelector(".hd-tools");
+      if (!host) return;
+      var b = document.createElement("button");
+      b.type = "button";
+      b.id = "logBtn";
+      b.className = "pwbtn";
+      b.title = "협력사 접속 기록";
+      b.setAttribute("aria-label", "협력사 접속 기록");
+      b.textContent = "📊";
+      b.addEventListener("click", function () { try { openLogModal(); } catch (e) {} });
+      if (pw && pw.parentNode === host) host.insertBefore(b, pw); else host.appendChild(b);
+    } catch (e) {}
+  }
+
+  /* 화면이 실제로 열렸을 때 페이지가 호출 — 방문 기록 + admin 로그 버튼 표시 */
+  function visit(acct) {
+    try { mountLogBtn(acct); } catch (e) {}
+    record("visit", acct);
   }
 
   /* ── 비밀번호 변경 모달 (index.html · sales.html 공용) ─────────────── */
@@ -451,6 +790,8 @@
     openPwModal: openPwModal,
     enter: function (id) { if (ACCOUNTS[id]) save(id); },
     session: session,
+    visit: visit,
+    openLogModal: openLogModal,
     logout: logout,
     vendorAllowed: vendorAllowed,
     label: function (id) { var a = ACCOUNTS[id]; return a ? a.label : ""; }

@@ -1,0 +1,69 @@
+{
+  "rules": {
+    ".read": true,
+    ".write": false,
+    "auth": {
+      "hashes": {
+        "$account": {
+          ".write": true,
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{1,16}$/)"
+        }
+      },
+      "logs": {
+        ".indexOn": "at",
+        "$logId": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['id','acct','label','at','ev'])",
+          "id": {
+            ".validate": "newData.isString() && newData.val().length <= 32 && newData.val().matches(/^[A-Za-z0-9_-]+$/)"
+          },
+          "acct": {
+            ".validate": "newData.isString() && newData.val().length <= 16"
+          },
+          "label": {
+            ".validate": "newData.isString() && newData.val().length <= 24"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() >= now - 86400000 && newData.val() <= now + 600000"
+          },
+          "ev": {
+            ".validate": "newData.isString() && newData.val().matches(/^(login|visit)$/)"
+          },
+          "page": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "device": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "lastLogin": {
+        "$account": {
+          ".write": "newData.exists()",
+          ".validate": "newData.hasChildren(['label','at','ev'])",
+          "label": {
+            ".validate": "newData.isString() && newData.val().length <= 24"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() >= now - 86400000 && newData.val() <= now + 600000"
+          },
+          "ev": {
+            ".validate": "newData.isString() && newData.val().matches(/^(login|visit)$/)"
+          },
+          "page": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "device": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}

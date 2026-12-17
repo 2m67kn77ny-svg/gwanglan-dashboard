@@ -235,7 +235,7 @@
   <p class="foot" id="foot"></p>
 </div>
 
-<script src="./auth.js?v=20261210a"></script>
+<script src="./auth.js?v=20261217a"></script>
 <script>
 (function () {
   "use strict";
@@ -740,6 +740,8 @@
     }
     var pb = document.getElementById("pwBtn");
     if (pb) pb.hidden = !a;
+    /* 접속 로그(방문) + admin 전용 📊 버튼 */
+    try { LGAuth.visit(a); } catch (e) {}
   }
 
   /* 아이디 + 비밀번호 로그인 (auth.js) */
